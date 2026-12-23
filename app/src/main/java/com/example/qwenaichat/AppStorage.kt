@@ -8,6 +8,9 @@ import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
@@ -38,11 +41,49 @@ interface ChatMessageDao {
     suspend fun clearConversation(conversationId: String)
 }
 
-@Database(entities = [StoredMessage::class], version = 1, exportSchema = false)
+@Entity(tableName = "local_embeddings", primaryKeys = ["documentId", "chunkIndex", "mode"])
+data class StoredEmbedding(
+    val documentId: String,
+    val chunkIndex: Int,
+    val mode: String,
+    val text: String,
+    val dimensions: Int,
+    val encodedVector: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Dao
+interface EmbeddingDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(records: List<StoredEmbedding>)
+
+    @Query("SELECT * FROM local_embeddings WHERE documentId = :documentId ORDER BY chunkIndex ASC")
+    suspend fun forDocument(documentId: String): List<StoredEmbedding>
+
+    @Query("SELECT * FROM local_embeddings WHERE mode = :mode ORDER BY createdAt DESC")
+    fun observeMode(mode: String): Flow<List<StoredEmbedding>>
+
+    @Query("DELETE FROM local_embeddings WHERE documentId = :documentId")
+    suspend fun deleteDocument(documentId: String)
+}
+
+@Database(entities = [StoredMessage::class, StoredEmbedding::class], version = 2, exportSchema = false)
 abstract class QwenDatabase : RoomDatabase() {
     abstract fun messages(): ChatMessageDao
+    abstract fun embeddings(): EmbeddingDao
 
     companion object {
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS local_embeddings (" +
+                        "documentId TEXT NOT NULL, chunkIndex INTEGER NOT NULL, mode TEXT NOT NULL, " +
+                        "text TEXT NOT NULL, dimensions INTEGER NOT NULL, encodedVector TEXT NOT NULL, " +
+                        "createdAt INTEGER NOT NULL, PRIMARY KEY(documentId, chunkIndex, mode))"
+                )
+            }
+        }
+
         @Volatile private var INSTANCE: QwenDatabase? = null
 
         fun get(context: Context): QwenDatabase =
@@ -51,7 +92,7 @@ abstract class QwenDatabase : RoomDatabase() {
                     context.applicationContext,
                     QwenDatabase::class.java,
                     "qwen_chat.db"
-                ).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
             }
     }
 }
@@ -63,7 +104,9 @@ data class UserSettings(
 )
 
 class AppRepository(context: Context) {
-    private val dao = QwenDatabase.get(context).messages()
+    private val database = QwenDatabase.get(context)
+    private val dao = database.messages()
+    private val embeddingDao = database.embeddings()
     private val dataStore = context.applicationContext.settingsStore
 
     val messages: Flow<List<StoredMessage>> = dao.observeConversation("default")
@@ -81,6 +124,33 @@ class AppRepository(context: Context) {
     }
 
     suspend fun clearChat() = dao.clearConversation("default")
+
+    suspend fun saveEmbeddings(documentId: String, chunks: List<String>, mode: EmbeddingMode) {
+        require(documentId.isNotBlank()) { "Document ID cannot be blank." }
+        val records = chunks.mapIndexedNotNull { index, chunk ->
+            if (chunk.isBlank()) null else {
+                val vector = LocalEmbeddingEngine.embed(chunk, mode)
+                StoredEmbedding(
+                    documentId = documentId,
+                    chunkIndex = index,
+                    mode = mode.settingValue,
+                    text = chunk,
+                    dimensions = vector.dimensions,
+                    encodedVector = vector.encodedVector
+                )
+            }
+        }
+        embeddingDao.upsertAll(records)
+    }
+
+    suspend fun embeddingsForDocument(documentId: String): List<StoredEmbedding> =
+        embeddingDao.forDocument(documentId)
+
+    fun observeEmbeddings(mode: EmbeddingMode): Flow<List<StoredEmbedding>> =
+        embeddingDao.observeMode(mode.settingValue)
+
+    suspend fun deleteDocumentEmbeddings(documentId: String) =
+        embeddingDao.deleteDocument(documentId)
 
     suspend fun saveModelChoice(value: String) {
         dataStore.edit { it[MODEL_KEY] = value }

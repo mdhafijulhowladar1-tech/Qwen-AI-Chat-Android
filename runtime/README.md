@@ -11,6 +11,10 @@ The app uses the upstream llama.cpp C API through JNI and GGUF model files.
 - Minimum Android API: 28
 - Build: Android Gradle externalNativeBuild + CMake + NDK.
 
+## Local embedding options
+
+Two lightweight offline lexical-vector methods are available: dense hashed word/character n-grams (384 dimensions) and sparse hashed token vectors (2,048 dimensions). Both are normalized and can be ranked with cosine similarity. Embeddings are stored locally in Room and can be generated independently or together for document chunks. They are not transformer-based semantic embeddings; PDF chunking and RAG wiring are deferred to later phases. Build and device verification are pending.
+
 ## Offline chat behavior
 
 The chat layer formats recent local user/assistant turns with the Qwen2.5 ChatML prompt markers before calling the JNI runtime. It adds a short system instruction, bounds retained history and sends no prompt to a remote service. Room stores the conversation locally. This is code-level integration only: the prompt template, native inference and memory limits still need build and device verification.

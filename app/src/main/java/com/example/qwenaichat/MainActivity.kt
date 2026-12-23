@@ -11,9 +11,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import java.io.File
 
 private enum class AppTab(val title: String, val symbol: String) {
     CHAT("Chat", "✦"), MODELS("Models", "▣"), LIBRARY("Library", "▤"), SETTINGS("Settings", "⚙")
@@ -29,20 +31,22 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QwenChatApp(repository: AppRepository) {
-    var selectedTab by remember { mutableStateOf(AppTab.CHAT) }
-    var prompt by remember { mutableStateOf("") }
-    var runtimeStatus by remember { mutableStateOf("") }
-    val messages by repository.messages.collectAsState(initial = emptyList())
-    val settings by repository.settings.collectAsState(initial = UserSettings())
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val runtime = remember { LlamaCppRuntime() }
+    val modelFile = remember { File(context.filesDir, "models/qwen.gguf") }
+    var selectedTab by remember { mutableStateOf(AppTab.CHAT) }
+    var prompt by remember { mutableStateOf("") }
+    var runtimeStatus by remember {
+        mutableStateOf(if (runtime.isAvailable) "Native llama.cpp engine is packaged." else "Native engine is unavailable in this build.")
+    }
+    var modelLoaded by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val messages by repository.messages.collectAsState(initial = emptyList())
+    val settings by repository.settings.collectAsState(initial = UserSettings())
 
-    LaunchedEffect(runtime.isAvailable) {
-        runtimeStatus = if (runtime.isAvailable) {
-            "Native runtime library found. A compatible model still needs to be loaded."
-        } else {
-            "Runtime bridge is ready, but libqwen_llama.so has not been packaged yet."
-        }
+    DisposableEffect(runtime) {
+        onDispose { scope.launch { runtime.unload() } }
     }
 
     MaterialTheme(colorScheme = lightColorScheme()) {
@@ -71,30 +75,57 @@ private fun QwenChatApp(repository: AppRepository) {
         ) { padding ->
             when (selectedTab) {
                 AppTab.CHAT -> ChatScreen(
-                    padding, messages, prompt, { prompt = it },
+                    padding, messages, prompt, { prompt = it }, busy,
                     onSend = {
-                        val text = prompt.trim()
-                        if (text.isNotEmpty()) {
+                        val question = prompt.trim()
+                        if (question.isNotEmpty() && !busy) {
+                            prompt = ""
                             scope.launch {
-                                repository.addMessage("user", text)
-                                if (!runtime.isAvailable) {
-                                    repository.addMessage(
-                                        "system",
-                                        "Local AI is not ready: the llama.cpp native library is not installed in this build. Your message was saved on this device."
-                                    )
+                                repository.addMessage("user", question)
+                                if (!modelLoaded) {
+                                    repository.addMessage("system", "No model is loaded. Open Models and load a compatible GGUF file from the app's private models folder.")
                                 } else {
-                                    repository.addMessage(
-                                        "system",
-                                        "Runtime library detected. Load a compatible local Qwen model from the model manager before chatting."
-                                    )
+                                    busy = true
+                                    try {
+                                        val answer = runtime.generate(question, 512)
+                                        repository.addMessage("assistant", answer)
+                                    } catch (error: Exception) {
+                                        repository.addMessage("system", error.message ?: "Local generation failed.")
+                                    } finally {
+                                        busy = false
+                                    }
                                 }
                             }
-                            prompt = ""
                         }
                     },
                     onClear = { scope.launch { repository.clearChat() } }
                 )
-                AppTab.MODELS -> ModelsScreen(padding, runtimeStatus, settings.modelChoice)
+                AppTab.MODELS -> ModelsScreen(
+                    padding, runtimeStatus, modelLoaded, modelFile,
+                    onLoad = {
+                        scope.launch {
+                            busy = true
+                            runtimeStatus = "Loading local GGUF model…"
+                            try {
+                                runtime.loadModel(modelFile, 4096)
+                                modelLoaded = true
+                                runtimeStatus = "Qwen model loaded and ready for offline chat."
+                            } catch (error: Exception) {
+                                modelLoaded = false
+                                runtimeStatus = error.message ?: "Model load failed."
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                    onUnload = {
+                        scope.launch {
+                            runtime.unload()
+                            modelLoaded = false
+                            runtimeStatus = "Model unloaded."
+                        }
+                    }
+                )
                 AppTab.LIBRARY -> LibraryScreen(padding)
                 AppTab.SETTINGS -> SettingsScreen(
                     padding, settings,
@@ -113,6 +144,7 @@ private fun ChatScreen(
     messages: List<StoredMessage>,
     prompt: String,
     onPromptChange: (String) -> Unit,
+    busy: Boolean,
     onSend: () -> Unit,
     onClear: () -> Unit
 ) {
@@ -126,8 +158,8 @@ private fun ChatScreen(
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Your AI, on your device.", style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold)
-                    Text("Your chat history is stored locally. Offline AI replies will work after the native model runtime is packaged.")
-                    AssistChip(onClick = {}, label = { Text("Local chat storage enabled") })
+                    Text("Load a compatible local Qwen GGUF model to generate replies offline. Chat history stays on this device.")
+                    AssistChip(onClick = {}, label = { Text("On-device inference") })
                 }
             }
             Spacer(Modifier.height(18.dp))
@@ -144,19 +176,17 @@ private fun ChatScreen(
         ) {
             items(messages, key = { it.id }) { message ->
                 val fromUser = message.role == "user"
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start
-                ) {
+                Row(Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start) {
                     Surface(
                         modifier = Modifier.widthIn(max = 310.dp),
-                        color = if (fromUser) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceVariant,
+                        color = if (fromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                         shape = MaterialTheme.shapes.large
-                    ) {
-                        Text(message.content, Modifier.padding(14.dp))
-                    }
+                    ) { Text(message.content, Modifier.padding(14.dp)) }
                 }
+            }
+            if (busy) item {
+                Text("Working on your device…", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -166,29 +196,44 @@ private fun ChatScreen(
                 placeholder = { Text("Ask Qwen anything…") },
                 maxLines = 5, shape = MaterialTheme.shapes.extraLarge
             )
-            Button(onClick = onSend, enabled = prompt.isNotBlank(),
+            Button(onClick = onSend, enabled = prompt.isNotBlank() && !busy,
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp)) { Text("Send") }
         }
     }
 }
 
 @Composable
-private fun ModelsScreen(padding: PaddingValues, status: String, modelChoice: String) {
+private fun ModelsScreen(
+    padding: PaddingValues,
+    status: String,
+    modelLoaded: Boolean,
+    modelFile: File,
+    onLoad: () -> Unit,
+    onUnload: () -> Unit
+) {
     Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Model centre", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("Selected setting: $modelChoice", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ModelCard("Qwen small model", "Lower storage and memory needs. Model file and device compatibility still need verification.")
-        ModelCard("Qwen large model", "Higher resource requirements. Check device RAM and free storage before installing.")
+        Text("Native runtime: llama.cpp • GGUF • ARM64",
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ModelCard("Local Qwen GGUF model", "Expected file: ${modelFile.absolutePath}")
         Card {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Runtime status", fontWeight = FontWeight.SemiBold)
                 Text(status, style = MaterialTheme.typography.bodyMedium)
-                Text("No model has been downloaded or loaded by this build.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (modelLoaded) "Model loaded in memory." else "No model currently loaded.",
+                    style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onLoad, enabled = !modelLoaded && !status.contains("Loading")) {
+                        Text("Load model")
+                    }
+                    OutlinedButton(onClick = onUnload, enabled = modelLoaded) { Text("Unload") }
+                }
             }
         }
+        Text("Model download/import is a later phase. Place a verified, compatible GGUF file at the path above to test this runtime bridge.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -197,10 +242,8 @@ private fun ModelCard(title: String, description: String) {
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold)
-            Text(description, style = MaterialTheme.typography.bodyMedium,
+            Text(description, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Not installed", style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.tertiary)
         }
     }
 }
@@ -210,7 +253,7 @@ private fun LibraryScreen(padding: PaddingValues) {
     Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Knowledge library", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("PDF and document importing will connect to the local embedding and retrieval pipeline in a later phase.",
+        Text("PDF import and local retrieval will be connected in a later phase.",
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedCard(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally,
@@ -243,7 +286,7 @@ private fun SettingsScreen(
             listOf("Both languages", "বাংলা", "English"), onLanguageChange)
         HorizontalDivider()
         Text("Privacy", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("Chat history uses a local Room database. Preferences use Android DataStore. No chat prompt is sent to a server.",
+        Text("Chat history uses a local Room database. Preferences use Android DataStore. Prompts are processed on-device when a local model is loaded.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

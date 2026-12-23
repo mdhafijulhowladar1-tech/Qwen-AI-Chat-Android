@@ -1,6 +1,7 @@
 package com.example.qwenaichat
 
 import android.content.Context
+import android.os.StatFs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,9 +16,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
 data class ModelSpec(
@@ -26,7 +29,8 @@ data class ModelSpec(
     val description: String,
     val fileName: String,
     val downloadUrl: String,
-    val approximateBytes: Long
+    val approximateBytes: Long,
+    val sha256: String
 ) {
     fun localFile(directory: File) = File(directory, fileName)
     fun partialFile(directory: File) = File(directory, "$fileName.part")
@@ -39,16 +43,18 @@ object QwenModelCatalog {
             name = "Qwen2.5 0.5B Instruct",
             description = "Small model • Q4_K_M • about 491 MB",
             fileName = "qwen2.5-0.5b-instruct-q4_k_m.gguf",
-            downloadUrl = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf?download=true",
-            approximateBytes = 491_000_000L
+            downloadUrl = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+            approximateBytes = 491_000_000L,
+            sha256 = "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"
         ),
         ModelSpec(
             id = "qwen25-15b",
             name = "Qwen2.5 1.5B Instruct",
             description = "Larger model • Q4_K_M • about 1.12 GB",
             fileName = "qwen2.5-1.5b-instruct-q4_k_m.gguf",
-            downloadUrl = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf?download=true",
-            approximateBytes = 1_120_000_000L
+            downloadUrl = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+            approximateBytes = 1_120_000_000L,
+            sha256 = "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"
         )
     )
 }
@@ -72,9 +78,7 @@ class ModelManager(context: Context) {
 
     fun status(spec: ModelSpec): ModelDownloadStatus {
         val installed = spec.localFile(modelDirectory)
-        if (installed.isFile && installed.length() > 0L) {
-            return ModelDownloadStatus.Downloaded(installed)
-        }
+        if (installed.isFile && installed.length() > 0L) return ModelDownloadStatus.Downloaded(installed)
         return mutableStates.value[spec.id] ?: run {
             val partial = spec.partialFile(modelDirectory)
             if (partial.isFile && partial.length() > 0L) ModelDownloadStatus.Paused(partial.length())
@@ -84,9 +88,7 @@ class ModelManager(context: Context) {
 
     fun startDownload(spec: ModelSpec) {
         if (jobs[spec.id]?.isActive == true || spec.localFile(modelDirectory).exists()) return
-        val job = managerScope.launch {
-            download(spec)
-        }
+        val job = managerScope.launch { download(spec) }
         jobs[spec.id] = job
         job.invokeOnCompletion { jobs.remove(spec.id, job) }
     }
@@ -108,6 +110,11 @@ class ModelManager(context: Context) {
         var connection: HttpURLConnection? = null
         try {
             withContext(Dispatchers.IO) {
+                val available = StatFs(modelDirectory.absolutePath).availableBytes
+                if (available < spec.approximateBytes + 64L * 1024L * 1024L) {
+                    throw IllegalStateException("Not enough free storage. Please free up space and retry.")
+                }
+
                 var existing = if (partial.exists()) partial.length() else 0L
                 connection = (URL(spec.downloadUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 20_000
@@ -119,11 +126,9 @@ class ModelManager(context: Context) {
                 }
 
                 val response = connection!!.responseCode
-                if (response != HttpURLConnection.HTTP_OK &&
-                    response != HttpURLConnection.HTTP_PARTIAL) {
+                if (response != HttpURLConnection.HTTP_OK && response != HttpURLConnection.HTTP_PARTIAL) {
                     throw IllegalStateException("Download server returned HTTP $response")
                 }
-
                 if (existing > 0L && response == HttpURLConnection.HTTP_OK) {
                     partial.delete()
                     existing = 0L
@@ -131,9 +136,7 @@ class ModelManager(context: Context) {
 
                 val responseLength = connection!!.contentLengthLong
                 val total = if (response == HttpURLConnection.HTTP_PARTIAL) {
-                    connection!!.getHeaderField("Content-Range")
-                        ?.substringAfterLast("/")
-                        ?.toLongOrNull()
+                    connection!!.getHeaderField("Content-Range")?.substringAfterLast("/")?.toLongOrNull()
                         ?: if (responseLength > 0L) existing + responseLength else null
                 } else responseLength.takeIf { it > 0L }
 
@@ -160,6 +163,12 @@ class ModelManager(context: Context) {
                 if (total != null && partial.length() != total) {
                     throw IllegalStateException("Download incomplete: ${partial.length()} of $total bytes.")
                 }
+
+                val actualHash = sha256(partial)
+                if (!actualHash.equals(spec.sha256, ignoreCase = true)) {
+                    partial.delete()
+                    throw IllegalStateException("Model checksum verification failed. The altered file was removed.")
+                }
                 if (target.exists()) target.delete()
                 if (!partial.renameTo(target)) {
                     throw IllegalStateException("Could not move the completed model into storage.")
@@ -167,14 +176,26 @@ class ModelManager(context: Context) {
                 update(spec.id, ModelDownloadStatus.Downloaded(target))
             }
         } catch (cancelled: CancellationException) {
-            val size = partial.length()
-            update(spec.id, ModelDownloadStatus.Paused(size))
+            update(spec.id, ModelDownloadStatus.Paused(partial.length()))
             throw cancelled
         } catch (error: Exception) {
             update(spec.id, ModelDownloadStatus.Failed(error.message ?: "Download failed.", partial.length()))
         } finally {
             connection?.disconnect()
         }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buffer = ByteArray(1024 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun update(id: String, status: ModelDownloadStatus) {

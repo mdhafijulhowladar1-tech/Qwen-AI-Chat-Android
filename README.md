@@ -13,7 +13,7 @@ Offline-first Android app for running local Qwen GGUF models.
 | 5 | Two Model Download & Management | Two official Qwen GGUF downloads, progress, pause/resume, checksum, storage and delete code added; device test pending |
 | 6 | Offline AI Chat | Local Qwen chat flow, Qwen2.5 chat-template formatting and bounded recent-history context added; build/device verification pending |
 | 7 | Both Embedding Systems | Dense n-gram and sparse token vectorizers, Room persistence, migration and cosine similarity search added; verification pending |
-| 8 | PDF & Document Import | Not started |
+| 8 | PDF & Document Import | SAF picker, PDF/text extraction and local Room library added; verification pending |
 | 9 | RAG & Knowledge Base | Not started |
 | 10 | Bengali & English Support | Not started |
 | 11 | Testing, Bug Fix & Optimization | Not started |
@@ -56,3 +56,13 @@ Official sources:
 The app uses llama.cpp revision `b580dc116e822c85138c7dfcfc396ec60645cb23` through a JNI bridge. The initial target is Android ARM64 (`arm64-v8a`). Native compilation and physical-device inference have not yet been verified.
 
 See [runtime/README.md](runtime/README.md) for details.
+
+## Phase 8 PDF and document import
+
+- Android Storage Access Framework picker imports PDF, TXT, Markdown and CSV files without broad storage permission.
+- PDF text extraction uses the Android PDFBox port. Text is extracted locally; no document is uploaded.
+- Imported document metadata and extracted text are saved in Room (schema version 3); migration 2-to-3 preserves chat and embedding data.
+- Library screen lists imported documents and supports local deletion, including embeddings associated with a deleted document.
+- Import limits: 20 MB input, 200 PDF pages and 1,000,000 extracted characters. Scanned-image OCR is not included; PDFs must contain selectable text.
+- RAG chunking, embedding generation during import and chat-grounded retrieval are deferred to Phase 9.
+- Build and device verification remain pending as requested.

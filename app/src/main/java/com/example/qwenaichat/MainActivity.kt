@@ -464,6 +464,7 @@ private fun SettingsScreen(
 @Composable
 private fun ChoiceField(label: String, selected: String, options: List<String>, onSelected: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
+    @Composable
     fun display(value: String): String = when (value) {
         "Both models" -> tx("Both models", "দুটি মডেল")
         "Small model" -> tx("Small model", "ছোট মডেল")

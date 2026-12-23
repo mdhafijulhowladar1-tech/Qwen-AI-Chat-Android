@@ -16,6 +16,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.settingsStore by preferencesDataStore(name = "qwen_settings")
@@ -199,7 +200,7 @@ class AppRepository(context: Context) {
             EmbeddingMode.SPARSE.settingValue -> listOf(EmbeddingMode.SPARSE)
             else -> listOf(EmbeddingMode.DENSE, EmbeddingMode.SPARSE)
         }
-        val savedDocuments = kotlinx.coroutines.flow.first(documents)
+        val savedDocuments = documents.first()
         for (document in savedDocuments) {
             val existing = embeddingDao.forDocument(document.id)
             for (mode in modes) {

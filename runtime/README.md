@@ -11,6 +11,10 @@ The app uses the upstream llama.cpp C API through JNI and GGUF model files.
 - Minimum Android API: 28
 - Build: Android Gradle externalNativeBuild + CMake + NDK.
 
+## Offline chat behavior
+
+The chat layer formats recent local user/assistant turns with the Qwen2.5 ChatML prompt markers before calling the JNI runtime. It adds a short system instruction, bounds retained history and sends no prompt to a remote service. Room stores the conversation locally. This is code-level integration only: the prompt template, native inference and memory limits still need build and device verification.
+
 ## Two-model catalogue
 
 The Models screen offers two official Qwen GGUF downloads, both Q4_K_M:

@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -19,8 +20,14 @@ import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.roundToInt
 
-private enum class AppTab(val title: String, val symbol: String) {
-    CHAT("Chat", "✦"), MODELS("Models", "▣"), LIBRARY("Library", "▤"), SETTINGS("Settings", "⚙")
+private val LocalAppLanguage = staticCompositionLocalOf { tx("Both languages", "দুই ভাষা") }
+
+@Composable
+private fun tx(english: String, bengali: String): String =
+    if (LocalAppLanguage.current == "বাংলা") bengali else english
+
+private enum class AppTab(val title: String, val bengaliTitle: String, val symbol: String) {
+    CHAT("Chat", "চ্যাট", "✦"), MODELS("Models", "মডেল", "▣"), LIBRARY("Library", "লাইব্রেরি", "▤"), SETTINGS(tx("Settings", "সেটিংস"), "সেটিংস", "⚙")
 }
 
 class MainActivity : ComponentActivity() {
@@ -58,13 +65,13 @@ private fun QwenChatApp(repository: AppRepository) {
         }
     }
 
-    MaterialTheme(colorScheme = lightColorScheme()) {
+    CompositionLocalProvider(LocalAppLanguage provides settings.languageChoice) {\n    MaterialTheme(colorScheme = lightColorScheme()) {
         Scaffold(
             topBar = {
                 TopAppBar(title = {
                     Column {
                         Text("Qwen AI Chat", fontWeight = FontWeight.Bold)
-                        Text("Private • Offline-first", style = MaterialTheme.typography.labelSmall,
+                        Text(tx("Private • Offline-first", "ব্যক্তিগত • অফলাইন-প্রথম"), style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 })
@@ -76,7 +83,7 @@ private fun QwenChatApp(repository: AppRepository) {
                             selected = selectedTab == tab,
                             onClick = { selectedTab = tab },
                             icon = { Text(tab.symbol, style = MaterialTheme.typography.titleMedium) },
-                            label = { Text(tab.title) }
+                            label = { Text(tx(tab.title, tab.bengaliTitle)) }
                         )
                     }
                 }
@@ -202,17 +209,17 @@ private fun ChatScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
             ) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Your AI, on your device.", style = MaterialTheme.typography.headlineSmall,
+                    Text(tx("Your AI, on your device.", "আপনার AI, আপনার ডিভাইসে।"), style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold)
-                    Text("Download a Qwen GGUF model once, then use it locally. Chat history stays on this device.")
-                    AssistChip(onClick = {}, label = { Text("On-device inference") })
+                    Text(tx("Download a Qwen GGUF model once, then use it locally. Chat history stays on this device.", "একবার Qwen GGUF মডেল ডাউনলোড করুন, এরপর অফলাইনে ব্যবহার করুন। চ্যাটের ইতিহাস এই ডিভাইসেই থাকবে।"))
+                    AssistChip(onClick = {}, label = { Text(tx("On-device inference", "ডিভাইসেই AI চালনা")) })
                 }
             }
             Spacer(Modifier.height(18.dp))
-            Text("Start a conversation", style = MaterialTheme.typography.titleMedium)
+            Text(tx("Start a conversation", "কথোপকথন শুরু করুন"), style = MaterialTheme.typography.titleMedium)
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onClear) { Text("Clear chat history") }
+                TextButton(onClick = onClear) { Text(tx("Clear chat history", "চ্যাটের ইতিহাস মুছুন")) }
             }
         }
         LazyColumn(
@@ -232,18 +239,18 @@ private fun ChatScreen(
                 }
             }
             if (busy) item {
-                Text("Working on your device…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tx("Working on your device…", "আপনার ডিভাইসে কাজ চলছে…"), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = prompt, onValueChange = onPromptChange,
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("Ask Qwen anything…") },
+                placeholder = { Text(tx("Ask Qwen anything…", "Qwen-কে যেকোনো প্রশ্ন করুন…")) },
                 maxLines = 5, shape = MaterialTheme.shapes.extraLarge
             )
             Button(onClick = onSend, enabled = prompt.isNotBlank() && !busy,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp)) { Text("Send") }
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp)) { Text(tx("Send", "পাঠান")) }
         }
     }
 }
@@ -264,10 +271,10 @@ private fun ModelsScreen(
 ) {
     Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Model centre", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("Download both Qwen models while online. Once downloaded, model files stay in app storage and can be used offline.",
+        Text(tx("Model centre", "মডেল কেন্দ্র"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(tx("Download both Qwen models while online. Once downloaded, model files stay in app storage and can be used offline.", "ইন্টারনেট থাকা অবস্থায় Qwen-এর দুটি মডেল ডাউনলোড করুন। ডাউনলোডের পর অ্যাপের স্টোরেজে থাকবে এবং অফলাইনে ব্যবহার করা যাবে।"),
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Available models", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(tx("Available models", "উপলভ্য মডেল"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         LazyColumn(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -289,10 +296,10 @@ private fun ModelsScreen(
         }
         Card {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Runtime", fontWeight = FontWeight.SemiBold)
+                Text(tx("Runtime", "রানটাইম"), fontWeight = FontWeight.SemiBold)
                 Text(runtimeStatus, style = MaterialTheme.typography.bodySmall)
                 if (loadedModelId != null) {
-                    OutlinedButton(onClick = onUnload, enabled = !busy) { Text("Unload active model") }
+                    OutlinedButton(onClick = onUnload, enabled = !busy) { Text(tx("Unload active model", "চালু মডেল বন্ধ করুন")) }
                 }
             }
         }
@@ -316,13 +323,13 @@ private fun ModelDownloadCard(
             Text(spec.description, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             when (status) {
-                ModelDownloadStatus.NotDownloaded -> Text("Not downloaded", style = MaterialTheme.typography.labelMedium)
+                ModelDownloadStatus.NotDownloaded -> Text(tx("Not downloaded", "ডাউনলোড করা হয়নি"), style = MaterialTheme.typography.labelMedium)
                 is ModelDownloadStatus.Downloading -> {
                     val fraction = if (status.total != null && status.total > 0L)
                         (status.downloaded.toFloat() / status.total).coerceIn(0f, 1f) else null
                     if (fraction == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                     else LinearProgressIndicator(progress = fraction, modifier = Modifier.fillMaxWidth())
-                    Text("${formatBytes(status.downloaded)} / ${status.total?.let(::formatBytes) ?: "size unknown"}",
+                    Text("${formatBytes(status.downloaded)} / ${status.total?.let(::formatBytes) ?: tx("size unknown", "আকার অজানা")}",
                         style = MaterialTheme.typography.labelSmall)
                 }
                 is ModelDownloadStatus.Paused -> Text("Paused • ${formatBytes(status.downloaded)} downloaded",
@@ -334,25 +341,25 @@ private fun ModelDownloadCard(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 when (status) {
-                    is ModelDownloadStatus.Downloading -> OutlinedButton(onClick = onPause) { Text("Pause") }
+                    is ModelDownloadStatus.Downloading -> OutlinedButton(onClick = onPause) { Text(tx("Pause", "বিরতি")) }
                     is ModelDownloadStatus.Downloaded -> {
                         Button(onClick = onLoad, enabled = !busy && !isLoaded) {
-                            Text(if (isLoaded) "Loaded" else "Load")
+                            Text(if (isLoaded) tx("Loaded", "লোড হয়েছে") else tx("Load", "লোড"))
                         }
-                        OutlinedButton(onClick = onDelete, enabled = !busy) { Text("Delete") }
+                        OutlinedButton(onClick = onDelete, enabled = !busy) { Text(tx("Delete", "মুছুন")) }
                     }
                     else -> {
                         Button(onClick = onDownload, enabled = !busy) {
-                            Text(if (status is ModelDownloadStatus.Paused) "Resume" else "Download")
+                            Text(if (status is ModelDownloadStatus.Paused) tx("Resume", "আবার শুরু") else tx("Download", "ডাউনলোড"))
                         }
                         if (status is ModelDownloadStatus.Paused || status is ModelDownloadStatus.Failed) {
-                            OutlinedButton(onClick = onDelete, enabled = !busy) { Text("Remove") }
+                            OutlinedButton(onClick = onDelete, enabled = !busy) { Text(tx("Remove", "সরান")) }
                         }
                     }
                 }
             }
             if (isLoaded) {
-                Text("Currently loaded in memory", style = MaterialTheme.typography.labelSmall,
+                Text(tx("Currently loaded in memory", "বর্তমানে মেমোরিতে লোড আছে"), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary)
             }
         }
@@ -379,12 +386,12 @@ private fun LibraryScreen(
 
     Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Knowledge library", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("Import PDF or text documents. Text is extracted and stored locally on this device.",
+        Text(tx("Knowledge library", "জ্ঞানভান্ডার"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(tx("Import PDF or text documents. Text is extracted and stored locally on this device.", "PDF বা টেক্সট ডকুমেন্ট যোগ করুন। লেখা বের করে এই ডিভাইসেই সংরক্ষণ করা হবে।"),
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(onClick = {
             picker.launch(arrayOf("application/pdf", "text/plain", "text/markdown", "text/csv", "text/*"))
-        }, modifier = Modifier.fillMaxWidth()) { Text("Import document") }
+        }, modifier = Modifier.fillMaxWidth()) { Text(tx("Import document", "ডকুমেন্ট যোগ করুন")) }
         if (errorMessage != null) {
             Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
@@ -393,8 +400,8 @@ private fun LibraryScreen(
                 Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("▤", style = MaterialTheme.typography.displayMedium)
-                    Text("Your library is empty", fontWeight = FontWeight.SemiBold)
-                    Text("Choose a PDF, TXT, Markdown or CSV file to begin.", style = MaterialTheme.typography.bodyMedium)
+                    Text(tx("Your library is empty", "আপনার লাইব্রেরি খালি"), fontWeight = FontWeight.SemiBold)
+                    Text(tx("Choose a PDF, TXT, Markdown or CSV file to begin.", "শুরু করতে PDF, TXT, Markdown অথবা CSV ফাইল বেছে নিন।"), style = MaterialTheme.typography.bodyMedium)
                 }
             }
         } else {
@@ -410,7 +417,7 @@ private fun LibraryScreen(
                                 if (document.extractedText.length > 220) "…" else "",
                                 style = MaterialTheme.typography.bodySmall)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                TextButton(onClick = { onDelete(document) }) { Text("Delete") }
+                                TextButton(onClick = { onDelete(document) }) { Text(tx("Delete", "মুছুন")) }
                             }
                         }
                     }
@@ -430,16 +437,16 @@ private fun SettingsScreen(
 ) {
     Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("These preferences are saved on this device.")
-        ChoiceField("Model download", settings.modelChoice,
+        Text(tx("Settings", "সেটিংস"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(tx("These preferences are saved on this device.", "এই পছন্দগুলো এই ডিভাইসেই সংরক্ষিত থাকে।"))
+        ChoiceField(tx("Model download", "মডেল ডাউনলোড"), settings.modelChoice,
             listOf("Both models", "Small model", "Large model"), onModelChange)
-        ChoiceField("Embeddings", settings.embeddingChoice,
+        ChoiceField(tx("Embeddings", "এমবেডিং"), settings.embeddingChoice,
             listOf("Both local methods", "Dense local vectors", "Sparse token vectors", "Disabled"), onEmbeddingChange)
-        ChoiceField("App language", settings.languageChoice,
+        ChoiceField(tx("App language", "অ্যাপের ভাষা"), settings.languageChoice,
             listOf("Both languages", "বাংলা", "English"), onLanguageChange)
         HorizontalDivider()
-        Text("Privacy", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(tx("Privacy", "গোপনীয়তা"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text("Chat history uses a local Room database. Preferences use Android DataStore. Model files are stored in app-private storage. Prompts are processed on-device when a local model is loaded.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)

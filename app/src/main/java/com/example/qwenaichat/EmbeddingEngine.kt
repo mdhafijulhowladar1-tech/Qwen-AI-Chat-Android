@@ -93,7 +93,7 @@ object LocalEmbeddingEngine {
 
     private fun encode(vector: FloatArray): String {
         val buffer = ByteBuffer.allocate(vector.size * Float.SIZE_BYTES).order(ByteOrder.LITTLE_ENDIAN)
-        vector.forEach(buffer::putFloat)
+        for (value in vector) buffer.putFloat(value)
         return Base64.getEncoder().encodeToString(buffer.array())
     }
 }

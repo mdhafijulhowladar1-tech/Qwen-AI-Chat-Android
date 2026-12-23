@@ -63,6 +63,9 @@ interface EmbeddingDao {
     @Query("SELECT * FROM local_embeddings WHERE mode = :mode ORDER BY createdAt DESC")
     fun observeMode(mode: String): Flow<List<StoredEmbedding>>
 
+    @Query("SELECT * FROM local_embeddings WHERE mode = :mode")
+    suspend fun allForMode(mode: String): List<StoredEmbedding>
+
     @Query("DELETE FROM local_embeddings WHERE documentId = :documentId")
     suspend fun deleteDocument(documentId: String)
 }
@@ -146,8 +149,27 @@ class AppRepository(context: Context) {
     suspend fun embeddingsForDocument(documentId: String): List<StoredEmbedding> =
         embeddingDao.forDocument(documentId)
 
+    suspend fun saveBothEmbeddings(documentId: String, chunks: List<String>) {
+        saveEmbeddings(documentId, chunks, EmbeddingMode.DENSE)
+        saveEmbeddings(documentId, chunks, EmbeddingMode.SPARSE)
+    }
+
     fun observeEmbeddings(mode: EmbeddingMode): Flow<List<StoredEmbedding>> =
         embeddingDao.observeMode(mode.settingValue)
+
+    suspend fun searchSimilar(text: String, mode: EmbeddingMode, limit: Int = 5): List<Pair<StoredEmbedding, Float>> {
+        require(limit in 1..50) { "Result limit must be between 1 and 50." }
+        val queryVector = LocalEmbeddingEngine.embed(text, mode)
+        return embeddingDao.allForMode(mode.settingValue)
+            .mapNotNull { record ->
+                runCatching {
+                    val stored = LocalEmbedding(mode, record.dimensions, record.encodedVector)
+                    record to LocalEmbeddingEngine.cosineSimilarity(queryVector, stored)
+                }.getOrNull()
+            }
+            .sortedByDescending { it.second }
+            .take(limit)
+    }
 
     suspend fun deleteDocumentEmbeddings(documentId: String) =
         embeddingDao.deleteDocument(documentId)

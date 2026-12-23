@@ -113,6 +113,7 @@ private fun QwenChatApp() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChoiceField(
     label: String,

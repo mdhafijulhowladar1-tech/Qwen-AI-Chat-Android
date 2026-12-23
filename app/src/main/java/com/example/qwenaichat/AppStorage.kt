@@ -66,6 +66,9 @@ interface EmbeddingDao {
     @Query("SELECT * FROM local_embeddings WHERE mode = :mode")
     suspend fun allForMode(mode: String): List<StoredEmbedding>
 
+    @Query("DELETE FROM local_embeddings WHERE documentId = :documentId AND mode = :mode")
+    suspend fun deleteDocumentMode(documentId: String, mode: String)
+
     @Query("DELETE FROM local_embeddings WHERE documentId = :documentId")
     suspend fun deleteDocument(documentId: String)
 }
@@ -143,7 +146,8 @@ class AppRepository(context: Context) {
                 )
             }
         }
-        embeddingDao.upsertAll(records)
+        embeddingDao.deleteDocumentMode(documentId, mode.settingValue)
+        if (records.isNotEmpty()) embeddingDao.upsertAll(records)
     }
 
     suspend fun embeddingsForDocument(documentId: String): List<StoredEmbedding> =

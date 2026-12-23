@@ -38,7 +38,7 @@ class DocumentImportManager(private val context: Context) {
                     PDFTextStripper().getText(document).take(MAX_EXTRACTED_CHARS)
                 }
             } else {
-                val bytes = input.readNBytes(MAX_INPUT_BYTES.toInt() + 1)
+                val bytes = readLimited(input, MAX_INPUT_BYTES.toInt() + 1)
                 require(bytes.size <= MAX_INPUT_BYTES) { "Text file is too large. Maximum supported size is 20 MB." }
                 bytes.toString(Charsets.UTF_8).take(MAX_EXTRACTED_CHARS)
             }
@@ -58,6 +58,19 @@ class DocumentImportManager(private val context: Context) {
             extractedText = cleaned,
             characterCount = cleaned.length
         )
+    }
+
+    private fun readLimited(input: java.io.InputStream, maxBytes: Int): ByteArray {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        while (true) {
+            val remaining = maxBytes - output.size()
+            if (remaining <= 0) break
+            val count = input.read(buffer, 0, minOf(buffer.size, remaining))
+            if (count < 0) break
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
     }
 
     private fun queryDisplayName(uri: Uri): String? {

@@ -12,7 +12,7 @@ Offline-first Android app for running local Qwen GGUF models.
 | 4 | Qwen AI Runtime Integration | llama.cpp CMake/JNI bridge added; native build/device test pending |
 | 5 | Two Model Download & Management | Two official Qwen GGUF downloads, progress, pause/resume, checksum, storage and delete code added; device test pending |
 | 6 | Offline AI Chat | Local Qwen chat flow, Qwen2.5 chat-template formatting and bounded recent-history context added; build/device verification pending |
-| 7 | Both Embedding Systems | Not started |
+| 7 | Both Embedding Systems | Dense n-gram and sparse token vectorizers, Room persistence, migration and cosine similarity search added; verification pending |
 | 8 | PDF & Document Import | Not started |
 | 9 | RAG & Knowledge Base | Not started |
 | 10 | Bengali & English Support | Not started |
@@ -20,6 +20,15 @@ Offline-first Android app for running local Qwen GGUF models.
 | 12 | Final APK, Release & GitHub Update | Not started |
 
 **Workflow rule:** Finish the code for the current phase and push it to GitHub before moving on. Build and device verification will be done after the planned code phases, as requested.
+
+## Phase 7 local embedding system
+
+- Dense local vectors use hashed word and character n-gram features (384 dimensions).
+- Sparse token vectors use hashed token features (2,048 dimensions).
+- Both methods run fully offline, normalize vectors and support cosine-similarity ranking.
+- Room database version 2 stores per-document chunk vectors for either or both methods; a 1-to-2 migration preserves existing chat history.
+- Settings now offer Both local methods, Dense local vectors, Sparse token vectors or Disabled.
+- These are lightweight lexical vectors, not transformer semantic embeddings. PDF chunking and RAG integration are planned for later phases. Build and device verification are pending.
 
 ## Phase 6 offline chat
 

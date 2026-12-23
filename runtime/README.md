@@ -1,40 +1,53 @@
-# llama.cpp Android runtime integration
+# llama.cpp Android runtime and model management
 
 The app uses the upstream llama.cpp C API through JNI and GGUF model files.
 
-## Pinned upstream source
+## Native runtime
 
-- Repository: https://github.com/ggml-org/llama.cpp
-- Revision: `b580dc116e822c85138c7dfcfc396ec60645cb23`
+- Upstream repository: https://github.com/ggml-org/llama.cpp
+- Pinned revision: `b580dc116e822c85138c7dfcfc396ec60645cb23`
 - Native output: `libqwen_llama.so`
 - Initial Android ABI: `arm64-v8a`
 - Minimum Android API: 28
-- Native build: Android Gradle externalNativeBuild + CMake + NDK.
-- CMake downloads the pinned source revision with FetchContent; first native build therefore requires internet access.
+- Build: Android Gradle externalNativeBuild + CMake + NDK.
 
-## Build settings
+## Two-model catalogue
 
-The CMake configuration uses a portable Android CPU build: `GGML_NATIVE=OFF`, `GGML_OPENMP=OFF`, `GGML_LLAMAFILE=OFF`, and `LLAMA_OPENSSL=OFF`. KleidiAI is enabled for the arm64-v8a target. No global CPU-specific `-march` flag is forced.
+The Models screen offers two official Qwen GGUF downloads, both Q4_K_M:
 
-## Runtime flow
+| Model | Approximate download |
+|---|---:|
+| Qwen2.5 0.5B Instruct | 491 MB |
+| Qwen2.5 1.5B Instruct | 1.12 GB |
 
-1. Build the Android project; CMake fetches and compiles llama.cpp and the JNI bridge.
-2. Put a verified, compatible GGUF model at the app-private path `files/models/qwen.gguf`.
-3. Open Models and tap Load model.
-4. Send a prompt in Chat. Generation runs locally through llama.cpp.
-5. Use Unload to release model memory.
+The app downloads from the official Qwen Hugging Face repositories. Source files and SHA-256 values are pinned in `ModelManager.kt`.
 
-Model download/import and compatibility verification are not implemented in this phase. The app intentionally does not bundle model weights.
+- 0.5B model card/files: https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF
+- 1.5B model card/files: https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF
 
-## JNI implementation
+## Model manager behavior
 
-`app/src/main/cpp/qwen_jni.cpp` implements model load, prompt tokenization, decode/sampling, token-to-text conversion, and unload using the pinned llama.cpp C API. A mutex prevents concurrent native operations on the single model context. The current implementation limits prompt tokenization to 512 tokens per request and defaults to CPU inference for compatibility.
+- Stores models in app-private `files/models/`; no broad external-storage permission is requested.
+- Downloads the two model files independently.
+- Shows byte progress and percentage when the server reports a total size.
+- Pause leaves a partial `.part` file; Resume requests the remaining byte range when supported.
+- Checks available device storage before starting.
+- Verifies the completed file using a pinned SHA-256 checksum before making it loadable.
+- Supports delete and re-download.
+- Download requires internet; completed model files can be loaded without internet.
 
-## Automated build
+## Load a model
 
-GitHub Actions workflow `.github/workflows/android-build.yml` installs JDK 17, Android NDK 27.2.12479018, and CMake 3.22.1, then runs `assembleDebug`.
+1. Open Models while online.
+2. Download either or both models.
+3. Wait until checksum verification finishes and the card shows Downloaded.
+4. Tap Load on the model to use it with the local llama.cpp runtime.
+5. Unload the active model before removing it.
 
-## Upstream references
+## Current limitations
 
-- Android guide: https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md
-- Android NDK build options: https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md
+Model downloads and file management are implemented in code, but have not yet been exercised in an Android build or on a device. The current UI uses the two fixed official Q4_K_M files; model selection/import of arbitrary GGUF files, background downloads after app closure, and detailed network retry policy are not part of this phase.
+
+## Native build
+
+The first native build fetches the pinned llama.cpp source and needs internet access. See the Android build workflow at `.github/workflows/android-build.yml`.

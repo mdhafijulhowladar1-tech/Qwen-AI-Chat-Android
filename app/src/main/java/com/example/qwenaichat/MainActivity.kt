@@ -96,7 +96,8 @@ private fun QwenChatApp(repository: AppRepository) {
                                     if (loadedModelId == null) {
                                         repository.addMessage("system", "No model is loaded. Open Models, download a Qwen model, then tap Load model.")
                                     } else {
-                                        val chatPrompt = QwenChatPromptFormatter.format(messages, question)
+                                        val knowledgeContext = repository.retrieveKnowledgeContext(question, settings.embeddingChoice)
+                                        val chatPrompt = QwenChatPromptFormatter.format(messages, question, knowledgeContext)
                                         val answer = runtime.generate(chatPrompt, 512)
                                         repository.addMessage("assistant", answer)
                                     }
@@ -162,7 +163,9 @@ private fun QwenChatApp(repository: AppRepository) {
                         scope.launch {
                             libraryError = null
                             try {
-                                repository.saveDocument(documentImporter.importDocument(uri))
+                                val document = documentImporter.importDocument(uri)
+                                repository.saveDocument(document)
+                                repository.indexDocument(document)
                             } catch (error: Exception) {
                                 libraryError = error.message ?: "Document import failed."
                             }

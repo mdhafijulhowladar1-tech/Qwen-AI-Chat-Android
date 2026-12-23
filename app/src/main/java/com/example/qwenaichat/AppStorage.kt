@@ -102,7 +102,7 @@ abstract class QwenDatabase : RoomDatabase() {
 
 data class UserSettings(
     val modelChoice: String = "Both models",
-    val embeddingChoice: String = "Both embedding options",
+    val embeddingChoice: String = "Both local methods",
     val languageChoice: String = "Both languages"
 )
 
@@ -117,7 +117,7 @@ class AppRepository(context: Context) {
     val settings: Flow<UserSettings> = dataStore.data.map { prefs ->
         UserSettings(
             modelChoice = prefs[MODEL_KEY] ?: "Both models",
-            embeddingChoice = prefs[EMBEDDING_KEY] ?: "Both embedding options",
+            embeddingChoice = prefs[EMBEDDING_KEY] ?: "Both local methods",
             languageChoice = prefs[LANGUAGE_KEY] ?: "Both languages"
         )
     }

@@ -59,3 +59,7 @@ Model downloads and file management are implemented in code, but have not yet be
 ## Native build
 
 The first native build fetches the pinned llama.cpp source and needs internet access. See the Android build workflow at `.github/workflows/android-build.yml`.
+
+## PDF and document import (Phase 8)
+
+The Android Storage Access Framework picker accepts PDF, TXT, Markdown and CSV documents. PDF text extraction uses `com.tom-roush:pdfbox-android`; plain text formats are decoded locally as UTF-8. Extracted content and metadata are stored in the Room `imported_documents` table (database version 3). Import limits are 20 MB input, 200 PDF pages and 1,000,000 extracted characters. Scanned PDFs without a text layer need OCR, which is not included. Chunking, embedding and retrieval are planned for Phase 9. This code has not yet been build- or device-verified.

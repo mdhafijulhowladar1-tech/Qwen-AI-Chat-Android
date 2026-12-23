@@ -1,45 +1,24 @@
 # Qwen AI Chat (Android)
 
-Offline-first Android application for a local Qwen chat experience.
+Offline-first Android app scaffold for running local Qwen GGUF models.
 
-## Completed project phases
+## Project phases
 
-### Phase 1 — Android foundation
-- Kotlin + Jetpack Compose project, Gradle Kotlin DSL, Java 17.
-- Minimum Android API 26.
+- **Phase 1 — Foundation:** Kotlin, Compose, Gradle Kotlin DSL, Java 17, Android API 26+.
+- **Phase 2 — UI:** Chat, Models, Library, Settings screens.
+- **Phase 3 — Database/settings:** Room chat history, DataStore preferences, clear history, Android backup disabled.
+- **Phase 4 — Qwen runtime:** llama.cpp pinned-source CMake build, JNI model loading, local token generation and unload, ARM64 Android target.
 
-### Phase 2 — Main UI
-- Chat, Models, Library, and Settings screens.
-- Small/large model selection UI and Bengali/English preference UI.
+## Phase 4 runtime details
 
-### Phase 3 — Database and settings
-- Room database stores chat messages on-device.
-- Chat history is observed as a Flow and restored after app restart.
-- Clear-chat action deletes the local conversation.
-- Preferences DataStore persists model, embedding, and language selections.
-- Android backup is disabled so app chat data is not included in device backup.
+The app builds `libqwen_llama.so` from upstream llama.cpp revision `b580dc116e822c85138c7dfcfc396ec60645cb23` using Android NDK and CMake. The Kotlin runtime loads a GGUF file from app-private storage and sends prompts directly to the local native engine. No hosted inference API is used.
 
-### Phase 4 — Qwen runtime integration (bridge layer)
-- Added a `QwenRuntime` interface for local model loading, generation, and unloading.
-- Added a guarded JNI adapter contract for a llama.cpp-based native library named `libqwen_llama.so`.
-- The app detects whether the native library is packaged and shows an honest runtime status.
-- Prompts and model paths are not sent to a remote inference service.
+Expected model path: `files/models/qwen.gguf` inside the app's private files directory. Open Models and tap Load model, then chat. Model download/import is a later phase; model weights are not included in this repository.
 
-## Runtime status — native engine still required
-
-**This repository does not yet contain the compiled llama.cpp native library or model weights.** The JNI bridge is an integration boundary, not a completed inference engine. Consequently, this build cannot generate real Qwen answers yet. The next runtime task is to pin and build llama.cpp with the Android NDK, implement the three JNI methods documented in [runtime/README.md](runtime/README.md), and package the shared library for the target ABI.
-
-The upstream llama.cpp project documents Android Studio and Android NDK paths:
-https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md
-
-Initial native ABI target: `arm64-v8a`. Actual model variants must be verified for GGUF compatibility, memory use, and performance on the target phone before being offered as downloads.
-
-## Still planned
-- Native llama.cpp library build and real model inference.
-- Safe model download/import, integrity checks, storage checks, and model lifecycle.
-- Both embedding runtimes, local vector storage, document ingestion, and retrieval.
-- Full Bengali and English localization.
-- Automated tests and a verified Android build.
+**Build and device testing are still required.** Native integration code has been committed, but this environment has not run Android Gradle/NDK builds or tested inference on a physical phone. Model compatibility, available RAM, and thermal performance depend on the selected GGUF and device.
 
 ## Build
-Open the repository in Android Studio with JDK 17, sync Gradle, and run on an Android 8.0+ device or emulator. Native inference remains unavailable until the native library is built and packaged.
+
+Open in Android Studio with JDK 17, Android SDK, NDK, and CMake 3.22.1 installed. The first native build fetches the pinned llama.cpp source and needs internet access. Initial ABI: `arm64-v8a`.
+
+See [runtime/README.md](runtime/README.md) for the native build and test flow.

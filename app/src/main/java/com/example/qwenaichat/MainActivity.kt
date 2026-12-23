@@ -106,7 +106,12 @@ private fun QwenChatApp(repository: AppRepository) {
                                     } else {
                                         val knowledgeContext = repository.retrieveKnowledgeContext(question, settings.embeddingChoice)
                                         val chatPrompt = QwenChatPromptFormatter.format(messages, question, knowledgeContext)
-                                        val answer = runtime.generate(chatPrompt, 512)
+                                        val languagePrompt = when (settings.languageChoice) {
+                                            "বাংলা" -> "\n\nRespond naturally in Bengali (বাংলা). Keep code, identifiers, and technical terms unchanged when appropriate."
+                                            "English" -> "\n\nRespond in clear English."
+                                            else -> ""
+                                        }
+                                        val answer = runtime.generate(chatPrompt + languagePrompt, 512)
                                         repository.addMessage("assistant", answer)
                                     }
                                 } catch (error: Exception) {
@@ -334,11 +339,11 @@ private fun ModelDownloadCard(
                     Text("${formatBytes(status.downloaded)} / ${status.total?.let(::formatBytes) ?: tx("size unknown", "আকার অজানা")}",
                         style = MaterialTheme.typography.labelSmall)
                 }
-                is ModelDownloadStatus.Paused -> Text("Paused • ${formatBytes(status.downloaded)} downloaded",
+                is ModelDownloadStatus.Paused -> Text(tx("Paused • ${formatBytes(status.downloaded)} downloaded", "বিরতিতে • ${formatBytes(status.downloaded)} ডাউনলোড হয়েছে"),
                     style = MaterialTheme.typography.labelMedium)
-                is ModelDownloadStatus.Downloaded -> Text("Downloaded • ${formatBytes(status.file.length())}",
+                is ModelDownloadStatus.Downloaded -> Text(tx("Downloaded • ${formatBytes(status.file.length())}", "ডাউনলোড সম্পন্ন • ${formatBytes(status.file.length())}"),
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                is ModelDownloadStatus.Failed -> Text("Download error: ${status.message}",
+                is ModelDownloadStatus.Failed -> Text(tx("Download error: ${status.message}", "ডাউনলোডে সমস্যা: ${status.message}"),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {

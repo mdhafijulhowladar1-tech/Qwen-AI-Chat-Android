@@ -70,7 +70,11 @@ Java_com_example_qwenaichat_LlamaCppRuntime_nativeLoadModel(
     }
 
     g_vocab = llama_model_get_vocab(g_model);
-    return g_vocab != nullptr ? JNI_TRUE : JNI_FALSE;
+    if (g_vocab == nullptr) {
+        releaseModel();
+        return JNI_FALSE;
+    }
+    return JNI_TRUE;
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -93,9 +97,14 @@ Java_com_example_qwenaichat_LlamaCppRuntime_nativeGenerate(
     );
     if (tokenCount == INT32_MIN) return env->NewStringUTF("");
     if (tokenCount < 0) tokenCount = -tokenCount;
-    if (tokenCount <= 0 || tokenCount > 512 || tokenCount >= static_cast<int32_t>(llama_n_ctx(g_context))) {
+    const int32_t contextLimit = static_cast<int32_t>(llama_n_ctx(g_context));
+    if (tokenCount <= 0 || tokenCount >= contextLimit) {
         return env->NewStringUTF("");
     }
+    const int32_t generationLimit = std::min(
+        static_cast<int32_t>(maxTokens), contextLimit - tokenCount
+    );
+    if (generationLimit <= 0) return env->NewStringUTF("");
 
     std::vector<llama_token> tokens(static_cast<size_t>(tokenCount));
     const int32_t actualCount = llama_tokenize(
@@ -116,7 +125,7 @@ Java_com_example_qwenaichat_LlamaCppRuntime_nativeGenerate(
     llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
     std::string output;
-    for (int i = 0; i < maxTokens; ++i) {
+    for (int i = 0; i < generationLimit; ++i) {
         const llama_token token = llama_sampler_sample(sampler, g_context, -1);
         if (llama_vocab_is_eog(g_vocab, token)) break;
 

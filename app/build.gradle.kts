@@ -11,7 +11,7 @@ android {
 
     defaultConfig {
         applicationId = "com.example.qwenaichat"
-        minSdk = 26
+        minSdk = 28
         targetSdk = 35
         versionCode = 1
         versionName = "0.3.0"
@@ -21,7 +21,10 @@ android {
         externalNativeBuild {
             cmake {
                 cppFlags += listOf("-std=c++17")
-                arguments += listOf("-DANDROID_STL=c++_shared")
+                arguments += listOf(
+                    "-DANDROID_STL=c++_shared",
+                    "-DANDROID_PLATFORM=android-28"
+                )
             }
         }
     }

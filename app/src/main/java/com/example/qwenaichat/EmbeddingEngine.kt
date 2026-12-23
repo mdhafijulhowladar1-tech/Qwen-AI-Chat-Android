@@ -56,10 +56,10 @@ object LocalEmbeddingEngine {
         val words = tokens(text)
         for (word in words) addFeature(vector, "w:$word", 1f)
         for (word in words) {
-            val padded = "^$\{word}$"
+            val padded = "^" + word + "$"
             if (padded.length >= 3) {
                 for (index in 0..padded.length - 3) {
-                    addFeature(vector, "c:$\{padded.substring(index, index + 3)}", 0.35f)
+                    addFeature(vector, "c:" + padded.substring(index, index + 3), 0.35f)
                 }
             }
         }
@@ -68,7 +68,7 @@ object LocalEmbeddingEngine {
 
     private fun sparseVector(text: String): FloatArray {
         val vector = FloatArray(SPARSE_DIMENSIONS)
-        for (token in tokens(text)) addFeature(vector, "t:$\{token}", 1f)
+        for (token in tokens(text)) addFeature(vector, "t:" + token, 1f)
         return vector
     }
 

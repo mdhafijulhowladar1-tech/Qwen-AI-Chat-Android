@@ -459,17 +459,29 @@ private fun SettingsScreen(
 @Composable
 private fun ChoiceField(label: String, selected: String, options: List<String>, onSelected: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
+    fun display(value: String): String = when (value) {
+        "Both models" -> tx("Both models", "দুটি মডেল")
+        "Small model" -> tx("Small model", "ছোট মডেল")
+        "Large model" -> tx("Large model", "বড় মডেল")
+        "Both local methods" -> tx("Both local methods", "দুটি স্থানীয় পদ্ধতি")
+        "Dense local vectors" -> tx("Dense local vectors", "ডেন্স স্থানীয় ভেক্টর")
+        "Sparse token vectors" -> tx("Sparse token vectors", "স্পার্স টোকেন ভেক্টর")
+        "Disabled" -> tx("Disabled", "বন্ধ")
+        "Both languages" -> tx("Both languages", "দুই ভাষা")
+        "English" -> tx("English", "ইংরেজি")
+        else -> value
+    }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
             OutlinedTextField(
-                value = selected, onValueChange = {}, readOnly = true,
+                value = display(selected), onValueChange = {}, readOnly = true,
                 modifier = Modifier.menuAnchor().fillMaxWidth(),
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) }
             )
             ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 options.forEach { option ->
-                    DropdownMenuItem(text = { Text(option) },
+                    DropdownMenuItem(text = { Text(display(option)) },
                         onClick = { onSelected(option); expanded = false })
                 }
             }

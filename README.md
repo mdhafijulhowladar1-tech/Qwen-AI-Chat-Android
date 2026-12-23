@@ -11,7 +11,7 @@ Offline-first Android app for running local Qwen GGUF models.
 | 3 | Database & Settings | Room chat history and DataStore preferences implemented |
 | 4 | Qwen AI Runtime Integration | llama.cpp CMake/JNI bridge added; native build/device test pending |
 | 5 | Two Model Download & Management | Two official Qwen GGUF downloads, progress, pause/resume, checksum, storage and delete code added; device test pending |
-| 6 | Offline AI Chat | Not started as a completed phase |
+| 6 | Offline AI Chat | Local Qwen chat flow, Qwen2.5 chat-template formatting and bounded recent-history context added; build/device verification pending |
 | 7 | Both Embedding Systems | Not started |
 | 8 | PDF & Document Import | Not started |
 | 9 | RAG & Knowledge Base | Not started |
@@ -20,6 +20,14 @@ Offline-first Android app for running local Qwen GGUF models.
 | 12 | Final APK, Release & GitHub Update | Not started |
 
 **Workflow rule:** Finish the code for the current phase and push it to GitHub before moving on. Build and device verification will be done after the planned code phases, as requested.
+
+## Phase 6 offline chat
+
+- Chat requests are sent only to the loaded local llama.cpp runtime; there is no cloud/API fallback.
+- Recent user and assistant turns are formatted using the Qwen2.5 ChatML markers and included with the new question.
+- Prompt history is bounded to keep input within the current native runtime's conservative token limit.
+- User and assistant messages continue to be stored in the local Room database; clearing chat removes the local conversation.
+- Native inference, prompt-template compatibility and multi-turn quality still require the deferred Android build/device verification.
 
 ## Phase 5 model catalogue
 

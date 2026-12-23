@@ -6,7 +6,6 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.math.roundToInt
 
 private enum class AppTab(val title: String, val symbol: String) {
     CHAT("Chat", "✦"), MODELS("Models", "▣"), LIBRARY("Library", "▤"), SETTINGS("Settings", "⚙")
@@ -34,19 +34,23 @@ private fun QwenChatApp(repository: AppRepository) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val runtime = remember { LlamaCppRuntime() }
-    val modelFile = remember { File(context.filesDir, "models/qwen.gguf") }
+    val modelManager = remember { ModelManager(context) }
     var selectedTab by remember { mutableStateOf(AppTab.CHAT) }
     var prompt by remember { mutableStateOf("") }
     var runtimeStatus by remember {
         mutableStateOf(if (runtime.isAvailable) "Native llama.cpp engine is packaged." else "Native engine is unavailable in this build.")
     }
-    var modelLoaded by remember { mutableStateOf(false) }
+    var loadedModelId by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val messages by repository.messages.collectAsState(initial = emptyList())
     val settings by repository.settings.collectAsState(initial = UserSettings())
+    val downloadStates by modelManager.states.collectAsState()
 
-    DisposableEffect(runtime) {
-        onDispose { scope.launch { runtime.unload() } }
+    DisposableEffect(runtime, modelManager) {
+        onDispose {
+            scope.launch { runtime.unload() }
+            modelManager.close()
+        }
     }
 
     MaterialTheme(colorScheme = lightColorScheme()) {
@@ -82,8 +86,8 @@ private fun QwenChatApp(repository: AppRepository) {
                             prompt = ""
                             scope.launch {
                                 repository.addMessage("user", question)
-                                if (!modelLoaded) {
-                                    repository.addMessage("system", "No model is loaded. Open Models and load a compatible GGUF file from the app's private models folder.")
+                                if (loadedModelId == null) {
+                                    repository.addMessage("system", "No model is loaded. Open Models, download a Qwen model, then tap Load model.")
                                 } else {
                                     busy = true
                                     try {
@@ -101,17 +105,35 @@ private fun QwenChatApp(repository: AppRepository) {
                     onClear = { scope.launch { repository.clearChat() } }
                 )
                 AppTab.MODELS -> ModelsScreen(
-                    padding, runtimeStatus, modelLoaded, modelFile,
-                    onLoad = {
+                    padding = padding,
+                    manager = modelManager,
+                    downloadStates = downloadStates,
+                    runtimeStatus = runtimeStatus,
+                    loadedModelId = loadedModelId,
+                    busy = busy,
+                    onDownload = { modelManager.startDownload(it) },
+                    onPause = { modelManager.pauseDownload(it) },
+                    onDelete = {
+                        if (loadedModelId == it.id) {
+                            scope.launch {
+                                runtime.unload()
+                                loadedModelId = null
+                                modelManager.deleteModel(it)
+                                runtimeStatus = "Model deleted from this device."
+                            }
+                        } else modelManager.deleteModel(it)
+                    },
+                    onLoad = { spec ->
                         scope.launch {
                             busy = true
-                            runtimeStatus = "Loading local GGUF model…"
+                            runtimeStatus = "Loading ${spec.name}…"
                             try {
-                                runtime.loadModel(modelFile, 4096)
-                                modelLoaded = true
-                                runtimeStatus = "Qwen model loaded and ready for offline chat."
+                                runtime.unload()
+                                runtime.loadModel(spec.localFile(modelManager.modelDirectory), 4096)
+                                loadedModelId = spec.id
+                                runtimeStatus = "${spec.name} loaded and ready for offline use."
                             } catch (error: Exception) {
-                                modelLoaded = false
+                                loadedModelId = null
                                 runtimeStatus = error.message ?: "Model load failed."
                             } finally {
                                 busy = false
@@ -121,7 +143,7 @@ private fun QwenChatApp(repository: AppRepository) {
                     onUnload = {
                         scope.launch {
                             runtime.unload()
-                            modelLoaded = false
+                            loadedModelId = null
                             runtimeStatus = "Model unloaded."
                         }
                     }
@@ -158,7 +180,7 @@ private fun ChatScreen(
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Your AI, on your device.", style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold)
-                    Text("Load a compatible local Qwen GGUF model to generate replies offline. Chat history stays on this device.")
+                    Text("Download a Qwen GGUF model once, then use it locally. Chat history stays on this device.")
                     AssistChip(onClick = {}, label = { Text("On-device inference") })
                 }
             }
@@ -205,47 +227,118 @@ private fun ChatScreen(
 @Composable
 private fun ModelsScreen(
     padding: PaddingValues,
-    status: String,
-    modelLoaded: Boolean,
-    modelFile: File,
-    onLoad: () -> Unit,
+    manager: ModelManager,
+    downloadStates: Map<String, ModelDownloadStatus>,
+    runtimeStatus: String,
+    loadedModelId: String?,
+    busy: Boolean,
+    onDownload: (ModelSpec) -> Unit,
+    onPause: (ModelSpec) -> Unit,
+    onDelete: (ModelSpec) -> Unit,
+    onLoad: (ModelSpec) -> Unit,
     onUnload: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Model centre", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("Native runtime: llama.cpp • GGUF • ARM64",
+        Text("Download both Qwen models while online. Once downloaded, model files stay in app storage and can be used offline.",
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ModelCard("Local Qwen GGUF model", "Expected file: ${modelFile.absolutePath}")
+        Text("Available models", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(bottom = 12.dp)
+        ) {
+            items(QwenModelCatalog.models, key = { it.id }) { spec ->
+                val status = downloadStates[spec.id] ?: manager.status(spec)
+                ModelDownloadCard(
+                    spec = spec,
+                    status = status,
+                    isLoaded = loadedModelId == spec.id,
+                    busy = busy,
+                    onDownload = { onDownload(spec) },
+                    onPause = { onPause(spec) },
+                    onDelete = { onDelete(spec) },
+                    onLoad = { onLoad(spec) }
+                )
+            }
+        }
         Card {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Runtime status", fontWeight = FontWeight.SemiBold)
-                Text(status, style = MaterialTheme.typography.bodyMedium)
-                Text(if (modelLoaded) "Model loaded in memory." else "No model currently loaded.",
-                    style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onLoad, enabled = !modelLoaded && !status.contains("Loading")) {
-                        Text("Load model")
-                    }
-                    OutlinedButton(onClick = onUnload, enabled = modelLoaded) { Text("Unload") }
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Runtime", fontWeight = FontWeight.SemiBold)
+                Text(runtimeStatus, style = MaterialTheme.typography.bodySmall)
+                if (loadedModelId != null) {
+                    OutlinedButton(onClick = onUnload, enabled = !busy) { Text("Unload active model") }
                 }
             }
         }
-        Text("Model download/import is a later phase. Place a verified, compatible GGUF file at the path above to test this runtime bridge.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun ModelCard(title: String, description: String) {
+private fun ModelDownloadCard(
+    spec: ModelSpec,
+    status: ModelDownloadStatus,
+    isLoaded: Boolean,
+    busy: Boolean,
+    onDownload: () -> Unit,
+    onPause: () -> Unit,
+    onDelete: () -> Unit,
+    onLoad: () -> Unit
+) {
     OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold)
-            Text(description, style = MaterialTheme.typography.bodySmall,
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(spec.name, fontWeight = FontWeight.SemiBold)
+            Text(spec.description, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            when (status) {
+                ModelDownloadStatus.NotDownloaded -> Text("Not downloaded", style = MaterialTheme.typography.labelMedium)
+                is ModelDownloadStatus.Downloading -> {
+                    val fraction = if (status.total != null && status.total > 0L)
+                        (status.downloaded.toFloat() / status.total).coerceIn(0f, 1f) else null
+                    if (fraction == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    else LinearProgressIndicator(progress = fraction, modifier = Modifier.fillMaxWidth())
+                    Text("${formatBytes(status.downloaded)} / ${status.total?.let(::formatBytes) ?: "size unknown"}",
+                        style = MaterialTheme.typography.labelSmall)
+                }
+                is ModelDownloadStatus.Paused -> Text("Paused • ${formatBytes(status.downloaded)} downloaded",
+                    style = MaterialTheme.typography.labelMedium)
+                is ModelDownloadStatus.Downloaded -> Text("Downloaded • ${formatBytes(status.file.length())}",
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                is ModelDownloadStatus.Failed -> Text("Download error: ${status.message}",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                when (status) {
+                    is ModelDownloadStatus.Downloading -> OutlinedButton(onClick = onPause) { Text("Pause") }
+                    is ModelDownloadStatus.Downloaded -> {
+                        Button(onClick = onLoad, enabled = !busy && !isLoaded) {
+                            Text(if (isLoaded) "Loaded" else "Load")
+                        }
+                        OutlinedButton(onClick = onDelete, enabled = !busy) { Text("Delete") }
+                    }
+                    else -> {
+                        Button(onClick = onDownload, enabled = !busy) {
+                            Text(if (status is ModelDownloadStatus.Paused) "Resume" else "Download")
+                        }
+                        if (status is ModelDownloadStatus.Paused || status is ModelDownloadStatus.Failed) {
+                            OutlinedButton(onClick = onDelete, enabled = !busy) { Text("Remove") }
+                        }
+                    }
+                }
+            }
+            if (isLoaded) {
+                Text("Currently loaded in memory", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary)
+            }
         }
     }
+}
+
+private fun formatBytes(bytes: Long): String {
+    val mb = bytes / (1024f * 1024f)
+    return if (mb >= 1024f) "${"%.2f".format(mb / 1024f)} GB"
+    else "${mb.roundToInt()} MB"
 }
 
 @Composable
@@ -286,7 +379,7 @@ private fun SettingsScreen(
             listOf("Both languages", "বাংলা", "English"), onLanguageChange)
         HorizontalDivider()
         Text("Privacy", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("Chat history uses a local Room database. Preferences use Android DataStore. Prompts are processed on-device when a local model is loaded.",
+        Text("Chat history uses a local Room database. Preferences use Android DataStore. Model files are stored in app-private storage. Prompts are processed on-device when a local model is loaded.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

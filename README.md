@@ -1,30 +1,40 @@
 # Qwen AI Chat (Android)
 
-An offline-first Android app starter for a local Qwen chat experience.
+An offline-first Android application scaffold for a local Qwen chat experience.
 
-## Current status
+## Project status
 
-This is the first committed Android project scaffold. It includes:
-- Kotlin + Jetpack Compose Android application
-- Chat screen and message composer
-- Settings screen with the planned choices:
-  - Model download: both models
-  - Embeddings: both options
-  - App language: Bengali and English
-- No network permission is requested by the starter manifest.
+### Phase 1 — Android project foundation
+- Kotlin Android application with Jetpack Compose.
+- Gradle Kotlin DSL project configuration.
+- Android manifest and launcher activity.
+- Java 17 toolchain, minimum Android 8.0 (API 26).
 
-## Important
+### Phase 2 — Main UI design
+- Chat screen with message composer and conversation bubbles.
+- Bottom navigation for Chat, Models, Library, and Settings.
+- Model centre with small/large model placeholders.
+- Knowledge library screen placeholder for future document import.
+- Settings screen with model, embedding, and language choices.
 
-The local Qwen inference engine, model files/download manager, tokenizer, and embedding runtime are **not integrated yet**. The current chat screen shows a clear placeholder instead of pretending to generate AI responses. The settings are UI selections only and are not yet persisted.
+## Planned configuration
+
+- Model download: both model variants.
+- Embeddings: both embedding options.
+- App language: Bengali and English.
+- Target experience: download models while online, then run supported models locally/offline.
+
+## Not implemented yet
+
+The current screens are UI scaffolding, not a functioning AI client. The following are still required:
+- A compatible Android on-device Qwen inference runtime and verified model formats.
+- Model download/import, storage checks, integrity verification, and model lifecycle.
+- Embedding runtimes, local vector storage, retrieval, and document ingestion.
+- Persisted settings and complete Bengali/English localization.
+- Automated tests and a verified Android build.
+
+The app deliberately does not pretend to generate model responses. Chat currently displays a clear placeholder until inference is integrated.
 
 ## Build
 
-Open this repository in Android Studio (JDK 17, Android Gradle Plugin 8.7.3) and let Gradle sync. Then run the app on an Android 8.0+ device or emulator.
-
-## Next implementation steps
-
-1. Choose and integrate a compatible on-device inference runtime for the required Qwen model formats.
-2. Add safe model download/import, storage checks, and model integrity verification.
-3. Add local embedding model support and retrieval storage.
-4. Persist language/model settings and add Bengali/English localization.
-5. Add tests and verify builds on physical Android devices.
+Open the project in Android Studio with JDK 17 and allow Gradle sync. Run on an Android 8.0+ device or emulator.

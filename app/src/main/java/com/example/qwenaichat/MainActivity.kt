@@ -3,6 +3,8 @@ package com.example.qwenaichat
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -35,6 +37,7 @@ private fun QwenChatApp(repository: AppRepository) {
     val scope = rememberCoroutineScope()
     val runtime = remember { LlamaCppRuntime() }
     val modelManager = remember { ModelManager(context) }
+    val documentImporter = remember { DocumentImportManager(context) }
     var selectedTab by remember { mutableStateOf(AppTab.CHAT) }
     var prompt by remember { mutableStateOf("") }
     var runtimeStatus by remember {
@@ -45,6 +48,7 @@ private fun QwenChatApp(repository: AppRepository) {
     val messages by repository.messages.collectAsState(initial = emptyList())
     val settings by repository.settings.collectAsState(initial = UserSettings())
     val downloadStates by modelManager.states.collectAsState()
+    val documents by repository.documents.collectAsState(initial = emptyList())
 
     DisposableEffect(runtime, modelManager) {
         onDispose {
@@ -149,7 +153,20 @@ private fun QwenChatApp(repository: AppRepository) {
                         }
                     }
                 )
-                AppTab.LIBRARY -> LibraryScreen(padding)
+                AppTab.LIBRARY -> LibraryScreen(
+                    padding = padding,
+                    documents = documents,
+                    onImport = { uri ->
+                        scope.launch {
+                            try {
+                                repository.saveDocument(documentImporter.importDocument(uri))
+                            } catch (error: Exception) {
+                                repository.addMessage("system", error.message ?: "Document import failed.")
+                            }
+                        }
+                    },
+                    onDelete = { document -> scope.launch { repository.deleteDocument(document.id) } }
+                )
                 AppTab.SETTINGS -> SettingsScreen(
                     padding, settings,
                     onModelChange = { value -> scope.launch { repository.saveModelChoice(value) } },
@@ -343,18 +360,51 @@ private fun formatBytes(bytes: Long): String {
 }
 
 @Composable
-private fun LibraryScreen(padding: PaddingValues) {
+private fun LibraryScreen(
+    padding: PaddingValues,
+    documents: List<ImportedDocument>,
+    onImport: (android.net.Uri) -> Unit,
+    onDelete: (ImportedDocument) -> Unit
+) {
+    val picker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) onImport(uri) }
+
     Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Knowledge library", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("PDF import and local retrieval will be connected in a later phase.",
+        Text("Import PDF or text documents. Text is extracted and stored locally on this device.",
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("▤", style = MaterialTheme.typography.displayMedium)
-                Text("Your library is empty", fontWeight = FontWeight.SemiBold)
-                Text("Document import is not enabled yet.", style = MaterialTheme.typography.bodyMedium)
+        Button(onClick = {
+            picker.launch(arrayOf("application/pdf", "text/plain", "text/markdown", "text/csv", "text/*"))
+        }, modifier = Modifier.fillMaxWidth()) { Text("Import document") }
+        if (documents.isEmpty()) {
+            OutlinedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("▤", style = MaterialTheme.typography.displayMedium)
+                    Text("Your library is empty", fontWeight = FontWeight.SemiBold)
+                    Text("Choose a PDF, TXT, Markdown or CSV file to begin.", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(documents, key = { it.id }) { document ->
+                    OutlinedCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(document.title, fontWeight = FontWeight.SemiBold)
+                            Text("${document.mimeType} • ${document.characterCount} characters",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(document.extractedText.take(220) +
+                                if (document.extractedText.length > 220) "…" else "",
+                                style = MaterialTheme.typography.bodySmall)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = { onDelete(document) }) { Text("Delete") }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

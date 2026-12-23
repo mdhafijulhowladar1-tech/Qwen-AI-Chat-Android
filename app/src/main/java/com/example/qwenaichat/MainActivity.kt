@@ -84,20 +84,21 @@ private fun QwenChatApp(repository: AppRepository) {
                         val question = prompt.trim()
                         if (question.isNotEmpty() && !busy) {
                             prompt = ""
+                            busy = true
                             scope.launch {
-                                repository.addMessage("user", question)
-                                if (loadedModelId == null) {
-                                    repository.addMessage("system", "No model is loaded. Open Models, download a Qwen model, then tap Load model.")
-                                } else {
-                                    busy = true
-                                    try {
-                                        val answer = runtime.generate(question, 512)
+                                try {
+                                    repository.addMessage("user", question)
+                                    if (loadedModelId == null) {
+                                        repository.addMessage("system", "No model is loaded. Open Models, download a Qwen model, then tap Load model.")
+                                    } else {
+                                        val chatPrompt = QwenChatPromptFormatter.format(messages, question)
+                                        val answer = runtime.generate(chatPrompt, 512)
                                         repository.addMessage("assistant", answer)
-                                    } catch (error: Exception) {
-                                        repository.addMessage("system", error.message ?: "Local generation failed.")
-                                    } finally {
-                                        busy = false
                                     }
+                                } catch (error: Exception) {
+                                    repository.addMessage("system", error.message ?: "Local generation failed.")
+                                } finally {
+                                    busy = false
                                 }
                             }
                         }

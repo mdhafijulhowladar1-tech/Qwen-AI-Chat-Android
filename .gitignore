@@ -1,0 +1,9 @@
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+
+# Signing material — never commit these files
+*.jks
+*.keystore
+keystore.properties

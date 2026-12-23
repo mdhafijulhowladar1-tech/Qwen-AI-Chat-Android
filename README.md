@@ -25,19 +25,13 @@ Model files are downloaded to app-private storage and are not stored in this rep
 
 Use Android Studio with Android SDK 35, Android NDK, CMake 3.22.1 and JDK 17. For a debug build run `./gradlew :app:assembleDebug`.
 
-## Signed GitHub Actions release
+## GitHub Actions CI-signed test APK
 
-The repository now includes `.github/workflows/android-release.yml`. It runs on manual dispatch or a pushed `v*` tag, runs JVM tests, builds the signed release APK, and uploads it as a workflow artifact.
+The repository includes `.github/workflows/android-release.yml`. Run it manually from the Actions tab or push a `v*` tag. It runs JVM tests, generates a temporary signing key on the GitHub-hosted runner, builds the release variant and uploads the APK artifact.
 
-Before running the workflow, the repository owner must add these GitHub Actions repository secrets under **Settings → Secrets and variables → Actions**:
-- `ANDROID_KEYSTORE_BASE64` — Base64-encoded contents of the owner's own JKS/keystore file.
-- `ANDROID_KEYSTORE_PASSWORD`
-- `ANDROID_KEY_ALIAS`
-- `ANDROID_KEY_PASSWORD`
+**Important:** no keystore or password is committed to Git. The temporary signing key is newly generated for every workflow run and is not retained. This produces a signed test APK without configuring repository secrets, but it is **not a stable production signing identity**. An APK from a later run cannot update-install over an APK signed by a previous run. Do not distribute this CI-signed APK as a production release. For production updates, use one permanent private keystore stored securely in GitHub Actions Secrets.
 
-Never commit a keystore or signing passwords. The workflow writes the decoded keystore only to the temporary GitHub-hosted runner directory. The secrets are not stored in the repository. Do not send the keystore or passwords in chat.
-
-See [docs/RELEASE_GUIDE_BN.md](docs/RELEASE_GUIDE_BN.md) for the Bengali setup guide and QA checklist.
+See [docs/RELEASE_GUIDE_BN.md](docs/RELEASE_GUIDE_BN.md) for details.
 
 ## Important limitations
 

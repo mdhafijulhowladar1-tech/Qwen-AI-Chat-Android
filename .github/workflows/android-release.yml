@@ -1,4 +1,4 @@
-name: Android Signed Release
+name: Android CI-Signed APK
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   signed-release:
-    name: Test and build signed APK
+    name: Test and build CI-signed APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -24,7 +24,6 @@ jobs:
           java-version: "17"
 
       # GitHub-hosted Ubuntu runners already include the Android SDK.
-      # Avoid setup-android@v3 here: it tries to install the obsolete "tools" package.
       - name: Install Android build tools
         shell: bash
         run: |
@@ -38,40 +37,41 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" --install "platforms;android-35" "cmake;3.22.1" "ndk;27.0.12077973"
 
-      - name: Verify signing secrets and prepare temporary keystore
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - name: Generate temporary CI signing key
         shell: bash
         run: |
           set -euo pipefail
-          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Missing required GitHub Actions secret for $name"
-              exit 1
-            fi
-          done
-          KEYSTORE_PATH="$RUNNER_TEMP/qwen-release-signing.jks"
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-          test -s "$KEYSTORE_PATH"
-          echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          KEYSTORE_PATH="$RUNNER_TEMP/qwen-ci-signing.jks"
+          SIGNING_PASSWORD="$(openssl rand -hex 32)"
+          keytool -genkeypair -noprompt \
+            -keystore "$KEYSTORE_PATH" \
+            -storepass "$SIGNING_PASSWORD" \
+            -keypass "$SIGNING_PASSWORD" \
+            -alias qwen-ci \
+            -keyalg RSA -keysize 3072 -validity 10000 \
+            -dname "CN=Qwen AI Chat CI,O=Qwen AI Chat,C=BD"
+          {
+            echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH"
+            echo "ANDROID_KEYSTORE_PASSWORD=$SIGNING_PASSWORD"
+            echo "ANDROID_KEY_ALIAS=qwen-ci"
+            echo "ANDROID_KEY_PASSWORD=$SIGNING_PASSWORD"
+          } >> "$GITHUB_ENV"
 
       - name: Run JVM tests
         run: ./gradlew --no-daemon test
 
-      - name: Build signed release APK
-        env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - name: Build CI-signed APK
         run: ./gradlew --no-daemon :app:assembleRelease
 
-      - name: Upload signed APK
+      - name: Upload CI-signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: Qwen-AI-Chat-signed-release
+          name: Qwen-AI-Chat-CI-signed-test-APK
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Explain signing limitation
+        run: |
+          echo "This APK uses a temporary CI key generated for this run."
+          echo "A later run uses a different key; its APK cannot update-install over this one."

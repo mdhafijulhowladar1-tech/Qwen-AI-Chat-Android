@@ -49,6 +49,7 @@ private fun QwenChatApp(repository: AppRepository) {
     val settings by repository.settings.collectAsState(initial = UserSettings())
     val downloadStates by modelManager.states.collectAsState()
     val documents by repository.documents.collectAsState(initial = emptyList())
+    var libraryError by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(runtime, modelManager) {
         onDispose {
@@ -156,12 +157,14 @@ private fun QwenChatApp(repository: AppRepository) {
                 AppTab.LIBRARY -> LibraryScreen(
                     padding = padding,
                     documents = documents,
+                    errorMessage = libraryError,
                     onImport = { uri ->
                         scope.launch {
+                            libraryError = null
                             try {
                                 repository.saveDocument(documentImporter.importDocument(uri))
                             } catch (error: Exception) {
-                                repository.addMessage("system", error.message ?: "Document import failed.")
+                                libraryError = error.message ?: "Document import failed."
                             }
                         }
                     },
@@ -363,6 +366,7 @@ private fun formatBytes(bytes: Long): String {
 private fun LibraryScreen(
     padding: PaddingValues,
     documents: List<ImportedDocument>,
+    errorMessage: String?,
     onImport: (android.net.Uri) -> Unit,
     onDelete: (ImportedDocument) -> Unit
 ) {
@@ -378,6 +382,9 @@ private fun LibraryScreen(
         Button(onClick = {
             picker.launch(arrayOf("application/pdf", "text/plain", "text/markdown", "text/csv", "text/*"))
         }, modifier = Modifier.fillMaxWidth()) { Text("Import document") }
+        if (errorMessage != null) {
+            Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
         if (documents.isEmpty()) {
             OutlinedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally,

@@ -188,6 +188,30 @@ class AppRepository(context: Context) {
             }.getOrNull()
         }.sortedByDescending { it.second }.take(limit)
     }
+    suspend fun indexDocument(document: ImportedDocument) {
+        saveBothEmbeddings(document.id, RagKnowledgeBase.chunks(document.extractedText))
+    }
+
+    suspend fun retrieveKnowledgeContext(query: String, embeddingChoice: String): String {
+        if (embeddingChoice == "Disabled" || query.isBlank()) return ""
+        val modes = when (embeddingChoice) {
+            EmbeddingMode.DENSE.settingValue -> listOf(EmbeddingMode.DENSE)
+            EmbeddingMode.SPARSE.settingValue -> listOf(EmbeddingMode.SPARSE)
+            else -> listOf(EmbeddingMode.DENSE, EmbeddingMode.SPARSE)
+        }
+        val savedDocuments = kotlinx.coroutines.flow.first(documents)
+        for (document in savedDocuments) {
+            val existing = embeddingDao.forDocument(document.id)
+            for (mode in modes) {
+                if (existing.none { it.mode == mode.settingValue }) {
+                    saveEmbeddings(document.id, RagKnowledgeBase.chunks(document.extractedText), mode)
+                }
+            }
+        }
+        val matches = modes.flatMap { mode -> searchSimilar(query, mode, 8) }
+        return RagKnowledgeBase.context(matches)
+    }
+
     suspend fun deleteDocumentEmbeddings(documentId: String) = embeddingDao.deleteDocument(documentId)
 
     suspend fun saveModelChoice(value: String) { dataStore.edit { it[MODEL_KEY] = value } }

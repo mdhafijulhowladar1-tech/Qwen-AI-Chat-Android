@@ -3,6 +3,8 @@ name: Android CI-Signed APK
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     tags:
       - "v*"
 

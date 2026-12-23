@@ -1,50 +1,32 @@
-# Final APK ও Signed Release Guide (বাংলা)
+# GitHub Actions থেকে CI-signed APK (বাংলা)
 
-## GitHub-এ কী যোগ হয়েছে
+## কীভাবে কাজ করবে
 
-- Gradle release signing configuration environment variable থেকে signing তথ্য নেয়।
-- GitHub Actions workflow JVM test চালিয়ে signed release APK তৈরি ও artifact হিসেবে সংরক্ষণ করে।
-- Keystore/password repository-তে commit হয় না; workflow keystore-টি runner-এর temporary directory-তে রাখে।
-- `.gitignore` signing file ও local build output বাদ দেয়।
+- GitHub Actions workflow নিজে থেকেই প্রতিবার নতুন temporary Android signing keystore তৈরি করবে।
+- Keystore শুধু ওই GitHub-hosted runner-এর temporary directory-তে থাকবে।
+- কোনো keystore বা password Git repository-তে commit হবে না।
+- JVM tests চালিয়ে release variant build হবে এবং APK artifact হিসেবে আপলোড হবে।
+- কোনো GitHub Actions secret যোগ করার প্রয়োজন নেই।
 
-## ১. GitHub Secrets একবার সেট করুন
-
-নিজের Android signing keystore নিরাপদে তৈরি করে সেটির backup রাখুন। keystore ফাইলকে Base64-এ encode করে নিচের secret-এ দিন; মূল keystore বা password chat/commit-এ দেবেন না।
-
-Repository → **Settings → Secrets and variables → Actions → New repository secret** থেকে এই চারটি secret যোগ করুন:
-
-| Secret name | Value |
-|---|---|
-| `ANDROID_KEYSTORE_BASE64` | JKS/keystore ফাইলের Base64 text |
-| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
-| `ANDROID_KEY_ALIAS` | Key alias |
-| `ANDROID_KEY_PASSWORD` | Key password |
-
-এই মানগুলো শুধু GitHub-এর secret form-এ নিজে বসাবেন। Secret তৈরি হওয়ার পরে GitHub সাধারণত তার আসল value আর দেখায় না।
-
-## ২. Signed APK workflow চালান
+## APK তৈরি করার নিয়ম
 
 1. Repository-এর **Actions** tab খুলুন।
-2. **Android Signed Release** workflow নির্বাচন করুন।
+2. **Android CI-Signed APK** workflow নির্বাচন করুন।
 3. **Run workflow** চাপুন।
-4. সব ধাপ সফল হলে run-এর **Artifacts** অংশ থেকে `Qwen-AI-Chat-signed-release` ডাউনলোড করুন।
+4. সব ধাপ সফল হলে run-এর **Artifacts** অংশ থেকে `Qwen-AI-Chat-CI-signed-test-APK` ডাউনলোড করুন।
 
 অথবা `v*` pattern-এর tag push করলে workflow স্বয়ংক্রিয়ভাবে চলবে।
 
-## ৩. Workflow কী করে
+## খুব গুরুত্বপূর্ণ: এটি production signing নয়
 
-- JDK 17 ও Android SDK 35 প্রস্তুত করে।
-- CMake 3.22.1 এবং Android NDK install করে।
-- প্রয়োজনীয় চারটি secret আছে কি না যাচাই করে।
-- runner-এর temporary directory-তে keystore decode করে।
-- JVM tests চালায়।
-- `:app:assembleRelease` দিয়ে signed APK তৈরি করে।
-- APK-কে ১৪ দিনের workflow artifact হিসেবে আপলোড করে।
+প্রতিটি workflow run-এ আলাদা signing key তৈরি হয়। তাই একবারের APK পরেরবারের APK দিয়ে update-install করা যাবে না; Android signature mismatch দেখাবে। এটি build পরীক্ষা ও সাময়িক test install-এর জন্য।
 
-## ৪. গুরুত্বপূর্ণ সীমাবদ্ধতা
+স্থায়ীভাবে Play Store-এ প্রকাশ বা ব্যবহারকারীদের নিয়মিত update দেওয়ার জন্য একই private keystore দরকার। সেই স্থায়ী key কখনো public repository-তে রাখা উচিত নয়; GitHub Actions Secrets-এ রাখা নিরাপদ পদ্ধতি।
 
-- Secrets যোগ না করা পর্যন্ত signed workflow সফল হবে না।
-- CI build সফল হওয়া মানেই physical device-এ install/inference যাচাই সম্পন্ন নয়।
-- APK install করে chat, model download/load, Bengali/English response এবং document import আলাদাভাবে পরীক্ষা করতে হবে।
-- Keystore হারালে ভবিষ্যৎ update-এ একই signing identity বজায় রাখা কঠিন/অসম্ভব হতে পারে। একাধিক নিরাপদ backup রাখুন।
-- Keystore/password কখনো repository, issue, log বা chat-এ প্রকাশ করবেন না।
+## Build সফল হলেও যা পরীক্ষা করতে হবে
+
+- বাস্তব ARM64 Android device-এ install।
+- Qwen model download এবং load।
+- Offline inference।
+- Bengali/English response।
+- Document import এবং memory ব্যবহার।

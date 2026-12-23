@@ -1,23 +1,35 @@
-# Local Qwen runtime bridge
+# llama.cpp Android runtime integration
 
-The Android app now defines a local-only `QwenRuntime` contract and a JNI adapter for llama.cpp.
+The app uses the upstream llama.cpp C API through JNI and GGUF model files.
 
-## Runtime target
+## Pinned upstream source
 
-The selected integration target is **llama.cpp + GGUF**, because the upstream project documents an Android binding and NDK build path. It supports loading a GGUF from app-private storage and generating tokens locally. See the upstream [Android guide](https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md).
+- Repository: https://github.com/ggml-org/llama.cpp
+- Revision: `b580dc116e822c85138c7dfcfc396ec60645cb23`
+- Native output: `libqwen_llama.so`
+- Initial Android ABI: `arm64-v8a`
+- Native build: Android Gradle externalNativeBuild + CMake + NDK.
+- CMake downloads the pinned source revision with FetchContent; first native build therefore requires internet access.
 
-## Important status
+## Build settings
 
-This repository commit adds the Kotlin runtime contract and guarded JNI adapter, but does **not** include a compiled `libqwen_llama.so`. Therefore model inference is not active yet. The app will report the missing native library instead of claiming that AI is working.
+The CMake configuration uses a portable Android CPU build: `GGML_NATIVE=OFF`, `GGML_OPENMP=OFF`, `GGML_LLAMAFILE=OFF`, and `LLAMA_OPENSSL=OFF`. KleidiAI is enabled for the arm64-v8a target. No global CPU-specific `-march` flag is forced.
 
-## Remaining native integration work
+## Runtime flow
 
-1. Pin a tested llama.cpp revision and vendor/build its Android native library with the Android NDK.
-2. Implement JNI functions matching `LlamaCppRuntime`:
-   - `nativeLoadModel(modelPath, contextSize)`
-   - `nativeGenerate(prompt, maxTokens)`
-   - `nativeUnloadModel()`
-3. Package the resulting shared library for supported ABIs (initial target: `arm64-v8a`).
-4. Test Qwen GGUF variants on physical devices, including memory and thermal behaviour.
+1. Build the Android project; CMake fetches and compiles llama.cpp and the JNI bridge.
+2. Put a verified, compatible GGUF model at the app-private path `files/models/qwen.gguf`.
+3. Open Models and tap Load model.
+4. Send a prompt in Chat. Generation runs locally through llama.cpp.
+5. Use Unload to release model memory.
 
-Do not download arbitrary model files into the app. The model manager must verify source, format, size, and available storage before loading.
+Model download/import and compatibility verification are not implemented in this phase. The app intentionally does not bundle model weights.
+
+## JNI implementation
+
+`app/src/main/cpp/qwen_jni.cpp` implements model load, prompt tokenization, decode/sampling, token-to-text conversion, and unload using the pinned llama.cpp C API. A mutex prevents concurrent native operations on the single model context.
+
+## Upstream references
+
+- Android guide: https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md
+- Android NDK build options: https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md

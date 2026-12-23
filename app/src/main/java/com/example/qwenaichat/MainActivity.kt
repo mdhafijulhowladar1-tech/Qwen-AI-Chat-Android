@@ -375,7 +375,7 @@ private fun SettingsScreen(
         ChoiceField("Model download", settings.modelChoice,
             listOf("Both models", "Small model", "Large model"), onModelChange)
         ChoiceField("Embeddings", settings.embeddingChoice,
-            listOf("Both embedding options", "Local embeddings", "No embeddings"), onEmbeddingChange)
+            listOf("Both local methods", "Dense local vectors", "Sparse token vectors", "Disabled"), onEmbeddingChange)
         ChoiceField("App language", settings.languageChoice,
             listOf("Both languages", "বাংলা", "English"), onLanguageChange)
         HorizontalDivider()

@@ -20,14 +20,14 @@ import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.roundToInt
 
-private val LocalAppLanguage = staticCompositionLocalOf { tx("Both languages", "দুই ভাষা") }
+private val LocalAppLanguage = staticCompositionLocalOf { "Both languages" }
 
 @Composable
 private fun tx(english: String, bengali: String): String =
     if (LocalAppLanguage.current == "বাংলা") bengali else english
 
 private enum class AppTab(val title: String, val bengaliTitle: String, val symbol: String) {
-    CHAT("Chat", "চ্যাট", "✦"), MODELS("Models", "মডেল", "▣"), LIBRARY("Library", "লাইব্রেরি", "▤"), SETTINGS(tx("Settings", "সেটিংস"), "সেটিংস", "⚙")
+    CHAT("Chat", "চ্যাট", "✦"), MODELS("Models", "মডেল", "▣"), LIBRARY("Library", "লাইব্রেরি", "▤"), SETTINGS("Settings", "সেটিংস", "⚙")
 }
 
 class MainActivity : ComponentActivity() {
@@ -65,7 +65,8 @@ private fun QwenChatApp(repository: AppRepository) {
         }
     }
 
-    CompositionLocalProvider(LocalAppLanguage provides settings.languageChoice) {\n    MaterialTheme(colorScheme = lightColorScheme()) {
+    CompositionLocalProvider(LocalAppLanguage provides settings.languageChoice) {
+    MaterialTheme(colorScheme = lightColorScheme()) {
         Scaffold(
             topBar = {
                 TopAppBar(title = {
@@ -188,6 +189,7 @@ private fun QwenChatApp(repository: AppRepository) {
                 )
             }
         }
+    }
     }
 }
 

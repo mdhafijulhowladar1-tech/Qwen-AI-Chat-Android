@@ -1,68 +1,76 @@
 # Qwen AI Chat (Android)
 
-Offline-first Android app for running local Qwen GGUF models.
+Offline-first Android application for running local Qwen2.5 GGUF models with llama.cpp.
 
-## 12-phase project tracker
+## Project status
 
-| Phase | Scope | Code status |
+The implementation work for the 12 planned phases has been pushed to `main`. **The project has not yet passed a full Android build or device verification. No verified APK or signed release is available yet.**
+
+| Phase | Scope | Current status |
 |---|---|---|
-| 1 | Android Project Foundation | Initial project created; build verification pending |
-| 2 | Complete UI Design | Chat, Models, Library and Settings screens created; polish pending |
-| 3 | Database & Settings | Room chat history and DataStore preferences implemented |
-| 4 | Qwen AI Runtime Integration | llama.cpp CMake/JNI bridge added; native build/device test pending |
-| 5 | Two Model Download & Management | Two official Qwen GGUF downloads, progress, pause/resume, checksum, storage and delete code added; device test pending |
-| 6 | Offline AI Chat | Local Qwen chat flow, Qwen2.5 chat-template formatting and bounded recent-history context added; build/device verification pending |
-| 7 | Both Embedding Systems | Dense n-gram and sparse token vectorizers, Room persistence, migration and cosine similarity search added; verification pending |
-| 8 | PDF & Document Import | SAF picker, PDF/text extraction and local Room library added; verification pending |
-| 9 | RAG & Knowledge Base | Not started |
-| 10 | Bengali & English Support | Not started |
-| 11 | Testing, Bug Fix & Optimization | Not started |
-| 12 | Final APK, Release & GitHub Update | Not started |
+| 1 | Android Project Foundation | Project structure and Gradle configuration added; build not verified |
+| 2 | Complete UI Design | Compose Chat, Models, Library and Settings screens added; UI/device verification pending |
+| 3 | Database & Settings | Room chat/document/embedding storage and DataStore preferences added; migration testing pending |
+| 4 | Qwen AI Runtime Integration | llama.cpp JNI/CMake integration added; native build and inference not verified |
+| 5 | Two Model Download & Management | Two Qwen2.5 GGUF model download flows, pause/resume, checksum and storage management added; device testing pending |
+| 6 | Offline AI Chat | Local-only chat flow and ChatML prompt formatting added; inference not verified |
+| 7 | Embedding System (Both) | Dense hashed n-gram and sparse hashed-token local vectors added; these are lexical vectors, not transformer embeddings |
+| 8 | PDF & Document Import | SAF import for PDF/TXT/Markdown/CSV and local text extraction added; scanned-PDF OCR is not included |
+| 9 | RAG & Knowledge Base | Chunking, local indexing and retrieved-context injection added; retrieval quality not verified |
+| 10 | Bengali & English Support | Language setting and partial UI/runtime language support added; localization is incomplete |
+| 11 | Testing, Bug Fix & Optimization | Native context-bound generation changes and JVM tests added; tests/build have not been run |
+| 12 | Final APK, Release & GitHub Update | Release instructions and checklist added; APK/signing/release remain pending |
 
-**Workflow rule:** Finish the code for the current phase and push it to GitHub before moving on. Build and device verification will be done after the planned code phases, as requested.
+## Models
 
-## Phase 7 local embedding system
+The app offers two Qwen2.5 Instruct GGUF Q4_K_M models:
 
-- Dense local vectors use hashed word and character n-gram features (384 dimensions).
-- Sparse token vectors use hashed token features (2,048 dimensions).
-- Both methods run fully offline, normalize vectors and support cosine-similarity ranking.
-- Room database version 2 stores per-document chunk vectors for either or both methods; a 1-to-2 migration preserves existing chat history.
-- Settings now offer Both local methods, Dense local vectors, Sparse token vectors or Disabled.
-- These are lightweight lexical vectors, not transformer semantic embeddings. PDF chunking and RAG integration are planned for later phases. Build and device verification are pending.
+- Qwen2.5 0.5B Instruct — approximately 491 MB.
+- Qwen2.5 1.5B Instruct — approximately 1.12 GB.
 
-## Phase 6 offline chat
+Model files are downloaded to app-private storage and are not stored in this repository. Downloads require an internet connection; inference is designed to run locally after a model is downloaded.
 
-- Chat requests are sent only to the loaded local llama.cpp runtime; there is no cloud/API fallback.
-- Recent user and assistant turns are formatted using the Qwen2.5 ChatML markers and included with the new question.
-- Prompt history is bounded to keep input within the current native runtime's conservative token limit.
-- User and assistant messages continue to be stored in the local Room database; clearing chat removes the local conversation.
-- Native inference, prompt-template compatibility and multi-turn quality still require the deferred Android build/device verification.
-
-## Phase 5 model catalogue
-
-The Models screen provides two official Qwen2.5 Instruct GGUF Q4_K_M options:
-
-- Qwen2.5 0.5B Instruct — about 491 MB.
-- Qwen2.5 1.5B Instruct — about 1.12 GB.
-
-Model files download to app-private storage. The manager includes progress reporting, pause/resume using HTTP range requests, free-space checks, SHA-256 verification, load/unload integration and delete. Model weights are not committed to GitHub.
-
-Official sources:
+Official model repositories:
 - https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF
 - https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF
 
 ## Native runtime
 
-The app uses llama.cpp revision `b580dc116e822c85138c7dfcfc396ec60645cb23` through a JNI bridge. The initial target is Android ARM64 (`arm64-v8a`). Native compilation and physical-device inference have not yet been verified.
+- llama.cpp revision: `b580dc116e822c85138c7dfcfc396ec60645cb23`
+- Initial native ABI target: `arm64-v8a`
+- Current JNI configuration uses CPU inference.
+- CMake fetches the pinned llama.cpp source during native configuration; the first build therefore needs network access.
 
-See [runtime/README.md](runtime/README.md) for details.
+Native compilation and physical-device inference have **not** been verified.
 
-## Phase 8 PDF and document import
+## Local build
 
-- Android Storage Access Framework picker imports PDF, TXT, Markdown and CSV files without broad storage permission.
-- PDF text extraction uses the Android PDFBox port. Text is extracted locally; no document is uploaded.
-- Imported document metadata and extracted text are saved in Room (schema version 3); migration 2-to-3 preserves chat and embedding data.
-- Library screen lists imported documents and supports local deletion, including embeddings associated with a deleted document.
-- Import limits: 20 MB input, 200 PDF pages and 1,000,000 extracted characters. Scanned-image OCR is not included; PDFs must contain selectable text.
-- RAG chunking, embedding generation during import and chat-grounded retrieval are deferred to Phase 9.
-- Build and device verification remain pending as requested.
+Use Android Studio with Android SDK 35, Android NDK, CMake 3.22.1 and JDK 17.
+
+1. Clone this repository and open it in Android Studio.
+2. Allow Gradle sync and the pinned llama.cpp source fetch to finish.
+3. Select the `app` configuration and an ARM64 Android device/emulator.
+4. Choose **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
+5. Android Studio will report the generated APK location. The usual debug output is `app/build/outputs/apk/debug/app-debug.apk`.
+
+For a local command-line debug build, run `./gradlew :app:assembleDebug` (Windows: `gradlew.bat :app:assembleDebug`).
+
+See [docs/RELEASE_GUIDE_BN.md](docs/RELEASE_GUIDE_BN.md) for signed-release preparation and verification.
+
+## Build and workflow policy
+
+GitHub Actions build workflows are intentionally absent. Do not add or run an Actions build workflow unless the repository owner explicitly changes this instruction. Builds and tests must be run locally when authorized.
+
+## Important limitations
+
+- No APK has been built or verified by this project workflow.
+- Unit tests, Android Gradle build, CMake/NDK build and physical-device inference remain unverified.
+- Only `arm64-v8a` is configured.
+- Scanned-image PDF OCR is not implemented; PDFs need selectable text.
+- Embeddings are lightweight hash-based lexical features, not transformer semantic embeddings.
+- Bengali/English localization is partial.
+- Model quality, memory use, thermal behavior and long-context stability need testing on real devices.
+
+## Project QA
+
+See [docs/PHASE_11_QA.md](docs/PHASE_11_QA.md) for the manual verification checklist and known QA gaps.

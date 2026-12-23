@@ -8,6 +8,7 @@ The app uses the upstream llama.cpp C API through JNI and GGUF model files.
 - Revision: `b580dc116e822c85138c7dfcfc396ec60645cb23`
 - Native output: `libqwen_llama.so`
 - Initial Android ABI: `arm64-v8a`
+- Minimum Android API: 28
 - Native build: Android Gradle externalNativeBuild + CMake + NDK.
 - CMake downloads the pinned source revision with FetchContent; first native build therefore requires internet access.
 
@@ -27,7 +28,11 @@ Model download/import and compatibility verification are not implemented in this
 
 ## JNI implementation
 
-`app/src/main/cpp/qwen_jni.cpp` implements model load, prompt tokenization, decode/sampling, token-to-text conversion, and unload using the pinned llama.cpp C API. A mutex prevents concurrent native operations on the single model context.
+`app/src/main/cpp/qwen_jni.cpp` implements model load, prompt tokenization, decode/sampling, token-to-text conversion, and unload using the pinned llama.cpp C API. A mutex prevents concurrent native operations on the single model context. The current implementation limits prompt tokenization to 512 tokens per request and defaults to CPU inference for compatibility.
+
+## Automated build
+
+GitHub Actions workflow `.github/workflows/android-build.yml` installs JDK 17, Android NDK 27.2.12479018, and CMake 3.22.1, then runs `assembleDebug`.
 
 ## Upstream references
 

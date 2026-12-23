@@ -5,8 +5,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * App-facing contract for local text generation.
- * Implementations must never send prompts or model data to a remote service.
+ * Local-only text generation contract. No network endpoint is used.
  */
 interface QwenRuntime {
     val isAvailable: Boolean
@@ -16,9 +15,8 @@ interface QwenRuntime {
 }
 
 /**
- * JNI adapter contract for a llama.cpp Android shared library named
- * libqwen_llama.so. The native library is intentionally optional in this
- * commit: Android Studio builds remain usable before the NDK library is added.
+ * JNI bridge backed by llama.cpp. CMake fetches a pinned upstream revision
+ * and builds libqwen_llama.so for arm64-v8a as part of the Android build.
  */
 class LlamaCppRuntime : QwenRuntime {
     private var loaded = false
@@ -27,26 +25,24 @@ class LlamaCppRuntime : QwenRuntime {
         get() = nativeLibraryAvailable
 
     override suspend fun loadModel(modelFile: File, contextSize: Int) {
-        check(isAvailable) {
-            "Native Qwen runtime is not packaged. Build and add libqwen_llama.so for this device ABI."
-        }
-        require(modelFile.isFile) { "Model file does not exist." }
+        check(isAvailable) { "Native llama.cpp library is not available in this APK." }
+        require(modelFile.isFile) { "Model file not found: ${modelFile.absolutePath}" }
         require(contextSize in 512..32768) { "Context size must be between 512 and 32768." }
         withContext(Dispatchers.IO) {
             check(nativeLoadModel(modelFile.absolutePath, contextSize)) {
-                "The model could not be loaded. Check its GGUF format and device memory."
+                "Could not load this GGUF model. Verify the file and available device memory."
             }
             loaded = true
         }
     }
 
     override suspend fun generate(prompt: String, maxTokens: Int): String {
-        check(loaded) { "Load a Qwen model before generating text." }
+        check(loaded) { "Load a local Qwen GGUF model first." }
         require(prompt.isNotBlank()) { "Prompt cannot be empty." }
         require(maxTokens in 1..4096) { "maxTokens must be between 1 and 4096." }
         return withContext(Dispatchers.Default) {
             nativeGenerate(prompt, maxTokens).also {
-                check(it.isNotBlank()) { "The local runtime returned an empty response." }
+                check(it.isNotBlank()) { "The local model returned no text. Try a shorter prompt or another compatible GGUF." }
             }
         }
     }
